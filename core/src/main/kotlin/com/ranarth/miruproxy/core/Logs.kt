@@ -13,9 +13,10 @@ data class Attempt(
     val durationMs: Long = 0,
     val detail: String = "",
     val chunk: String = "",
+    val at: Long = 0,
 )
 
-enum class Outcome { SUCCESS, FAILED, TIMEOUT, CANCELLED }
+enum class Outcome { RUNNING, SUCCESS, FAILED, TIMEOUT, CANCELLED }
 
 data class LogEntry(
     val id: String = "",
@@ -36,7 +37,59 @@ data class LogEntry(
     val request: String = "",
     val response: String = "",
     val error: String = "",
+    /** Ukuran body request, dipakai sebagai penanda "#1(3167)" seperti pretty-log.mjs. */
+    val bytes: Int = 0,
+    /** Request identik (retry dari klien) berbagi slot yang sama di terminal log. */
+    val slot: String = "",
+    val out: String = "",
+    /** Snapshot counter lokal saat request selesai; lihat [UsageCounter]. */
+    val usage: Map<String, ModelUsage> = emptyMap(),
 )
+
+data class ModelUsage(val rpm: Int = 0, val rpd: Int = 0)
+
+/**
+ * RPM/RPD di log adalah counter lokal (telemetri di perangkat ini saja),
+ * BUKAN kuota resmi atau angka realtime dari server provider.
+ * RPM = panggilan 60 detik terakhir, RPD = panggilan sejak pergantian hari di perangkat.
+ */
+class UsageCounter(private val file: File?, private val now: () -> Long = System::currentTimeMillis) {
+    private data class Saved(val day: String = "", val counts: Map<String, Int> = emptyMap())
+
+    private val gson = Gson()
+    private val recent = HashMap<String, ArrayDeque<Long>>()
+    private val daily = LinkedHashMap<String, Int>()
+    private var day = ""
+
+    init {
+        runCatching {
+            if (file?.exists() == true) gson.fromJson(file.readText(), Saved::class.java)?.let { day = it.day; daily.putAll(it.counts) }
+        }
+    }
+
+    private fun roll() {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now()))
+        if (today != day) { day = today; daily.clear() }
+    }
+
+    @Synchronized fun record(model: String) {
+        roll()
+        daily[model] = (daily[model] ?: 0) + 1
+        recent.getOrPut(model) { ArrayDeque() }.addLast(now())
+        runCatching { file?.writeText(gson.toJson(Saved(day, daily))) }
+    }
+
+    @Synchronized fun snapshot(): Map<String, ModelUsage> {
+        roll()
+        return daily.entries.associate { (model, count) ->
+            val times = recent[model]
+            while (times != null && times.isNotEmpty() && now() - times.first() > 60_000) times.removeFirst()
+            model to ModelUsage(times?.size ?: 0, count)
+        }
+    }
+
+    @Synchronized fun clear() { recent.clear(); daily.clear(); file?.delete() }
+}
 
 enum class LogFilter(val label: String) { ALL("All"), SUCCESS("Success"), FAILED("Failed"), TIMEOUT("Timeout"), FALLBACK("Fallback Used") }
 
@@ -74,7 +127,10 @@ class LogStore(private val file: File?, private val maxEntries: Int = 300) {
     init {
         runCatching {
             if (file?.exists() == true) file.readLines().forEach { line ->
-                runCatching { gson.fromJson(line, LogEntry::class.java) }.getOrNull()?.let { entries.addLast(it) }
+                runCatching { gson.fromJson(line, LogEntry::class.java) }.getOrNull()?.let {
+                    // Aplikasi mati di tengah request: jangan biarkan tampak masih berjalan.
+                    entries.addLast(if (it.outcome == Outcome.RUNNING) it.copy(outcome = Outcome.CANCELLED) else it)
+                }
             }
         }
     }
@@ -87,13 +143,23 @@ class LogStore(private val file: File?, private val maxEntries: Int = 300) {
         persist()
     }
 
+    /** Memperbarui entri yang sedang berjalan. Disk hanya ditulis ketika request selesai. */
+    @Synchronized fun upsert(entry: LogEntry) {
+        val index = entries.indexOfFirst { it.id == entry.id }
+        if (index >= 0) entries[index] = entry else {
+            entries.addFirst(entry)
+            while (entries.size > maxEntries) entries.removeLast()
+        }
+        persist(write = entry.outcome != Outcome.RUNNING)
+    }
+
     @Synchronized fun clear() { entries.clear(); persist() }
 
     @Synchronized fun observe(listener: (List<LogEntry>) -> Unit) { listeners.add(listener); listener(entries.toList()) }
 
-    private fun persist() {
+    private fun persist(write: Boolean = true) {
         val snapshot = entries.toList()
         listeners.forEach { it(snapshot) }
-        runCatching { file?.writeText(snapshot.joinToString("\n") { gson.toJson(it) }) }
+        if (write) runCatching { file?.writeText(snapshot.joinToString("\n") { gson.toJson(it) }) }
     }
 }

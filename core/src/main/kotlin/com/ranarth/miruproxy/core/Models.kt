@@ -26,7 +26,7 @@ data class ApiKey(
 }
 
 fun mask(secret: String): String = when {
-    secret.isEmpty() -> "(tanpa key)"
+    secret.isEmpty() -> "(no key)"
     secret.length <= 8 -> "••••"
     else -> secret.take(4) + "••••" + secret.takeLast(4)
 }
@@ -62,12 +62,12 @@ data class AppConfig(val keys: List<ApiKey> = emptyList(), val route: RouteConfi
 
 /** Mengembalikan pesan kesalahan, atau null bila URL aman dipakai. HTTP polos hanya untuk loopback. */
 fun validateBaseUrl(url: String): String? {
-    val u = try { java.net.URI(url.trim()) } catch (e: Exception) { return "URL tidak valid" }
-    val host = u.host ?: return "URL harus lengkap, contoh https://host/v1"
-    if (u.userInfo != null || u.query != null) return "URL tidak boleh memuat user info atau query"
+    val u = try { java.net.URI(url.trim()) } catch (e: Exception) { return "Invalid URL" }
+    val host = u.host ?: return "URL must be complete, e.g. https://host/v1"
+    if (u.userInfo != null || u.query != null) return "URL must not contain user info or a query"
     return when (u.scheme) {
         "https" -> null
-        "http" -> if (host == "127.0.0.1" || host == "localhost") null else "HTTP hanya untuk 127.0.0.1/localhost"
-        else -> "Gunakan https://"
+        "http" -> if (host == "127.0.0.1" || host == "localhost") null else "Plain HTTP is only allowed for 127.0.0.1/localhost"
+        else -> "Use https://"
     }
 }

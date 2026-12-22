@@ -21,19 +21,22 @@ class ProxyService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val port = app.repo.state.value.port
+        val state = app.repo.state.value
+        val endpoint = app.endpoint()
         val type = if (android.os.Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, 1, notification(port), type)
-        if (intent?.action == ACTION_STOP) {
+        ServiceCompat.startForeground(this, 1, notification(endpoint.displayUrl), type)
+        // Guard: proxy tidak boleh berjalan tanpa API key aktif.
+        if (intent?.action == ACTION_STOP || state.config.keys.none { it.enabled }) {
             stopSelf()
             return START_NOT_STICKY
         }
         thread {
-            runCatching { app.server.start(port) }
-                .onSuccess { app.proxyRunning.value = true; app.proxyError.value = null }
+            runCatching {
+                if (!app.server.isRunning(endpoint.bindHost, state.port)) app.server.start(state.port, endpoint.bindHost)
+            }.onSuccess { app.proxyRunning.value = true; app.proxyError.value = null }
                 .onFailure {
                     app.proxyRunning.value = false
-                    app.proxyError.value = "Gagal membuka port $port: ${it.message}"
+                    app.proxyError.value = tr("Gagal membuka port ${state.port}: ", "Could not open port ${state.port}: ") + it.message
                     stopSelf()
                 }
         }
@@ -46,15 +49,15 @@ class ProxyService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(port: Int): Notification {
+    private fun notification(url: String): Notification {
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Proxy lokal", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CHANNEL, tr("Proxy lokal", "Local proxy"), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, ProxyService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_book)
-            .setContentTitle("MiruProxy aktif")
-            .setContentText("http://127.0.0.1:$port/v1")
+            .setContentTitle(tr("MiruProxy aktif", "MiruProxy is running"))
+            .setContentText(url)
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(0, "Stop", stop)

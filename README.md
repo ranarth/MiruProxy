@@ -5,8 +5,9 @@ Proxy API key AI untuk Android, khusus penerjemahan light novel, web novel, dan 
 ## Features
 - Banyak API key: Gemini, OpenAI, DeepSeek, OpenRouter, Anthropic, atau server OpenAI-compatible.
 - Primary + fallback model berurutan, timeout per model, cache, pemecahan chunk.
-- Proxy lokal `http://127.0.0.1:8787/v1` dengan token lokal.
-- Uji terjemahan, contoh cURL, log dengan filter dan pencarian.
+- Proxy dengan endpoint otomatis: mode Lokal (`127.0.0.1`) atau LAN (IP Wi-Fi perangkat), port bisa diubah.
+- Antarmuka Bahasa Indonesia dan Inggris.
+- Uji terjemahan cepat, log gaya terminal per batch. RPM/RPD di log hanya counter lokal.
 - Tema Light / Dark / System. API key dienkripsi dengan Android Keystore.
 
 ## Technology Stack
@@ -31,11 +32,12 @@ JDK 17 dan Android SDK 35.
 
 ## Running
 1. Nyalakan Proxy Lokal di Home.
-2. Di aplikasi pembaca: Base URL `http://127.0.0.1:8787/v1`, API key = token MiruProxy.
+2. Salin Endpoint dan Token dari Beranda ke aplikasi pembaca (token diisi sebagai API key).
 3. Bila proxy mati sendiri, set baterai aplikasi ke "Tanpa batasan".
 
 ## Security
-- Proxy hanya bind ke loopback dan mewajibkan token.
+- Default hanya bind ke loopback. Mode LAN bind ke `0.0.0.0` memakai HTTP tanpa enkripsi: pakai hanya di Wi-Fi tepercaya.
+- Semua request proxy mewajibkan token.
 - HTTP tanpa TLS hanya diizinkan ke localhost.
 - Backup Android dimatikan; key tidak ditulis ke log.
 

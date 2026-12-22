@@ -19,9 +19,8 @@ private const val MAX_BODY = 4 * 1024 * 1024
 private const val MAX_HEADER_LINE = 16 * 1024
 
 /**
- * HTTP server kecil yang hanya mendengarkan di loopback. Aplikasi lain di HP yang sama
- * memakai http://127.0.0.1:<port>/v1 dengan token lokal sebagai "API key".
- * Request tetap diproses walau klien putus, sehingga retry kena cache (perilaku proxy lama).
+ * HTTP server kecil. Mode local hanya loopback; mode lan bisa dijangkau satu jaringan Wi-Fi.
+ * Semua endpoint selain /health wajib token. Request tetap diproses walau klien putus.
  */
 class ProxyServer(private val engine: RequestEngine, private val config: () -> AppConfig, private val token: () -> String) {
     private var server: ServerSocket? = null
@@ -29,9 +28,15 @@ class ProxyServer(private val engine: RequestEngine, private val config: () -> A
 
     val port: Int get() = server?.localPort ?: -1
 
-    @Synchronized fun start(port: Int): Int {
+    private var host = ""
+
+    @Synchronized fun isRunning(bindHost: String, bindPort: Int) = server?.isClosed == false && host == bindHost && port == bindPort
+
+    /** [bindHost] berasal dari [resolveEndpoint]: loopback (mode local) atau 0.0.0.0 (mode lan). */
+    @Synchronized fun start(port: Int, bindHost: String): Int {
         stop()
-        val socket = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+        val socket = ServerSocket(port, 50, InetAddress.getByName(bindHost))
+        host = bindHost
         val workers = ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, LinkedBlockingQueue(32)).apply { allowCoreThreadTimeOut(true) }
         server = socket
         pool = workers
@@ -118,7 +123,7 @@ class ProxyServer(private val engine: RequestEngine, private val config: () -> A
                 if (method == "GET" && (path == "/" || path == "/health")) return reply(200, "{\"ok\":true}")
                 val expected = "Bearer ${token()}".toByteArray()
                 if (!MessageDigest.isEqual(expected, (headers["authorization"] ?: "").toByteArray())) {
-                    return reply(401, errorJson("Token MiruProxy salah atau kosong"))
+                    return reply(401, errorJson("Missing or wrong MiruProxy token"))
                 }
                 if (method == "GET" && (path == "/v1/models" || path == "/models")) {
                     val models = (listOf("miruproxy") + config().route.chain().map { it.model }).distinct()

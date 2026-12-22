@@ -26,13 +26,4 @@ object Translation {
         JsonParser.parseString(body).asJsonObject.getAsJsonArray("choices")[0].asJsonObject
             .getAsJsonObject("message").get("content").asString.trim()
     }.getOrDefault("")
-
-    /** Selalu mengarah ke proxy lokal dengan token lokal, tidak pernah memuat API key provider. */
-    fun curl(port: Int, token: String, payload: JsonObject): String {
-        fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
-        return "curl http://127.0.0.1:$port/v1/chat/completions \\\n" +
-            "  -H ${q("Authorization: Bearer $token")} \\\n" +
-            "  -H 'Content-Type: application/json' \\\n" +
-            "  -d ${q(payload.toString())}"
-    }
 }

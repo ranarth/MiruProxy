@@ -7,6 +7,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.ranarth.miruproxy.core.ApiKey
 import com.ranarth.miruproxy.core.AppConfig
+import com.ranarth.miruproxy.core.BindMode
+import com.ranarth.miruproxy.core.DEFAULT_PORT
+import com.ranarth.miruproxy.core.isValidPort
 import com.ranarth.miruproxy.core.ModelInfo
 import com.ranarth.miruproxy.core.ProviderType
 import com.ranarth.miruproxy.core.RouteConfig
@@ -30,7 +33,9 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
 data class AppState(
     val config: AppConfig = AppConfig(),
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val port: Int = 8787,
+    val port: Int = DEFAULT_PORT,
+    val mode: BindMode = BindMode.LOCAL,
+    val lang: Lang = Lang.ID,
     val token: String = "",
     val models: Map<String, List<ModelInfo>> = emptyMap(),
 )
@@ -44,7 +49,9 @@ private data class Stored(
     val keys: List<StoredKey> = emptyList(),
     val route: RouteConfig = RouteConfig(),
     val theme: String = "SYSTEM",
-    val port: Int = 8787,
+    val port: Int = DEFAULT_PORT,
+    val mode: String = "LOCAL",
+    val lang: String = "",
     val token: String = "",
     val models: Map<String, List<ModelInfo>> = emptyMap(),
 )
@@ -75,7 +82,9 @@ class ConfigRepository(private val context: Context) {
             _state.value = AppState(
                 config = AppConfig(keys, stored.route),
                 theme = ThemeMode.entries.firstOrNull { it.name == stored.theme } ?: ThemeMode.SYSTEM,
-                port = stored.port,
+                port = stored.port.takeIf(::isValidPort) ?: DEFAULT_PORT,
+                mode = BindMode.entries.firstOrNull { it.name == stored.mode } ?: BindMode.LOCAL,
+                lang = Lang.entries.firstOrNull { it.name == stored.lang } ?: Lang.ofDevice(),
                 token = SecureStore.decrypt(stored.token).ifEmpty { newToken() },
                 models = stored.models,
             )
@@ -84,7 +93,7 @@ class ConfigRepository(private val context: Context) {
     }
 
     fun update(change: (AppState) -> AppState) {
-        _state.updateAndGet(change)
+        I18n.lang = _state.updateAndGet(change).lang
         scope.launch {
             writeLock.withLock {
                 val s = _state.value
@@ -96,6 +105,8 @@ class ConfigRepository(private val context: Context) {
                     route = s.config.route,
                     theme = s.theme.name,
                     port = s.port,
+                    mode = s.mode.name,
+                    lang = s.lang.name,
                     token = SecureStore.encrypt(s.token),
                     models = s.models,
                 )
@@ -104,5 +115,5 @@ class ConfigRepository(private val context: Context) {
         }
     }
 
-    fun reset() = update { AppState(token = newToken()) }
+    fun reset() = update { AppState(token = newToken(), lang = it.lang) }
 }

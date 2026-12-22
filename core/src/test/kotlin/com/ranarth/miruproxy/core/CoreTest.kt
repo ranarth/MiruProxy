@@ -94,10 +94,9 @@ class CoreTest {
         file.delete()
     }
 
-    @Test fun secretsNeverReachLogsOrCurl() {
+    @Test fun secretsNeverReachLogs() {
         val res = engine { HttpResponse(400, "{\"error\":{\"message\":\"bad key $SECRET\"}}") }.execute(payload("key $SECRET"), "test")
         assertFalse(res.log.toString().contains(SECRET))
-        assertFalse(Translation.curl(8787, "local", payload()).contains(SECRET))
     }
 
     @Test fun longIdArraysAreSplitAndMergedInOrder() {
@@ -149,7 +148,7 @@ class CoreTest {
 
     @Test fun proxyServerRequiresTokenAndTranslates() {
         val server = ProxyServer(engine { ok() }, { config }, { "tok" })
-        val port = server.start(0)
+        val port = server.start(0, "127.0.0.1")
         try {
             assertEquals(401, call(port, null, payload().toString()).first)
             assertEquals(400, call(port, "tok", "not json").first)
