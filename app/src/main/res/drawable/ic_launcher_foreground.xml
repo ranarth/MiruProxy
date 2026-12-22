@@ -1,9 +1,0 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Open book + sparkle in white/lavender over deep plum, echoing the mockup icon.
-         The white kanji from the mockup is not attempted as vector path art. -->
-    <path android:fillColor="#B9A5E8" android:pathData="M24,52 Q40,45 54,56 Q68,45 84,52 L84,82 Q68,75 54,86 Q40,75 24,82 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M30,57 Q42,53 52,61 L52,79 Q42,72 30,76 Z M78,57 Q66,53 56,61 L56,79 Q66,72 78,76 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M54,14 L58,27 L71,31 L58,35 L54,48 L50,35 L37,31 L50,27 Z" />
-    <path android:fillColor="#F5D8E8" android:pathData="M78,20 L80,26 L86,28 L80,30 L78,36 L76,30 L70,28 L76,26 Z" />
-</vector>
