@@ -20,14 +20,15 @@ import com.ranarth.miruproxy.R
 val SuccessColor = Color(0xFF4EA87E)
 val SuccessContainer = Color(0xFFDFF6EA)
 val OnSuccessContainer = Color(0xFF003824)
-val FailedColor = Color(0xFFD96B78)
+val FailedColor = Color(0xFFE05260)
 val WarningColor = Color(0xFFE09158)
 val WarningContainer = Color(0xFFFFEDE4)
 val OnWarningContainer = Color(0xFF713703)
 val InfoColor = Color(0xFF9A86C7)
 
 /** Fallback is informational rather than an error, so it uses the spec info lavender. */
-val FallbackColor = InfoColor
+val FallbackColor = Color(0xFF9B6DD6)
+val CacheColor = Color(0xFF5B8DEF)
 val TimeoutColor = WarningColor
 
 data class TerminalColors(val background: Color, val text: Color, val accent: Color)

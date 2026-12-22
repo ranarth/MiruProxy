@@ -147,7 +147,7 @@ private fun colored(line: TermLine, dark: Boolean) = buildAnnotatedString {
         line.badge == "429" -> FailedColor
         line.badge == "503" || line.badge == "TO" -> WarningColor
         line.kind == LineKind.OK -> if (dark) SuccessColor else Color(0xFF2F7A57)
-        line.kind == LineKind.CACHE -> if (dark) Color(0xFFF5D8E8) else Color(0xFFB45C8C)
+        line.kind == LineKind.CACHE -> if (dark) Color(0xFF9DBFF5) else Color(0xFF3D6BC4)
         line.kind == LineKind.WARN -> if (dark) WarningColor else OnWarningContainer
         line.kind == LineKind.ERROR -> if (dark) FailedColor else Color(0xFFB03A47)
         else -> accent
@@ -168,8 +168,8 @@ private fun LogFilter.dot(): Color = when (this) {
     LogFilter.SUCCESS -> SuccessColor
     LogFilter.FAILED -> FailedColor
     LogFilter.TIMEOUT -> WarningColor
-    LogFilter.CACHE -> Color(0xFFD98BB5)
-    LogFilter.FALLBACK -> Color(0xFF9A86C7)
+    LogFilter.CACHE -> CacheColor
+    LogFilter.FALLBACK -> FallbackColor
 }
 
 private fun LogFilter.label(): String = when (this) {
@@ -258,8 +258,14 @@ fun LogsScreen(vm: MainViewModel) {
                         shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedContainerColor = f.dot().copy(alpha = .20f),
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = filter == f,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant,
+                            selectedBorderColor = f.dot(),
                         ),
                     )
                 }
