@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -144,8 +145,9 @@ fun HomeScreen(vm: MainViewModel) {
         // Hero
         item {
             MiruCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    HeroBackdrop(Modifier.matchParentSize())
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 Modifier.width(42.dp).height(42.dp)
@@ -154,16 +156,24 @@ fun HomeScreen(vm: MainViewModel) {
                             ) {
                                 Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             }
-                            Text("MiruProxy ✦", style = MaterialTheme.typography.titleLarge)
+                            Text("MiruProxy ✦", style = MaterialTheme.typography.titleLarge, maxLines = 1)
                         }
-                        Text(tr("Selamat datang di MiruProxy", "Welcome to MiruProxy"), style = MaterialTheme.typography.headlineSmall)
-                        StatusBadge(
-                            if (running) tr("Proxy Berjalan", "Proxy Running") else tr("Proxy Berhenti", "Proxy Stopped"),
-                            container = if (running) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
-                            content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                        Text(
+                            tr("Selamat datang di MiruProxy", "Welcome to MiruProxy"),
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 1,
+                            softWrap = false,
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StatusBadge(
+                                if (running) tr("Proxy Berjalan", "Proxy Running") else tr("Proxy Berhenti", "Proxy Stopped"),
+                                container = if (running) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+                                content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            HeroMascot(Modifier.width(148.dp).height(104.dp))
+                        }
                     }
-                    HeroMascot(Modifier.width(156.dp).height(124.dp))
                 }
             }
         }
