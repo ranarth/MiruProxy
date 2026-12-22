@@ -169,7 +169,7 @@ fun HomeScreen(vm: MainViewModel) {
                         )
                     }
                     Image(
-                        painterResource(R.drawable.art_reading),
+                        painterResource(R.drawable.mascot_reading),
                         contentDescription = tr("Gadis tertidur di atas buku bersama kucing putih", "Girl asleep on a book with a white cat"),
                         modifier = Modifier.width(128.dp).height(116.dp).clip(RoundedCornerShape(16.dp)),
                         contentScale = ContentScale.Crop,

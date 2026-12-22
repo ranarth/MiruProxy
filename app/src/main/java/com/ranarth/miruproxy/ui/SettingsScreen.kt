@@ -118,7 +118,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
                 Box {
                     Image(
-                        painterResource(R.drawable.art_cat),
+                        painterResource(R.drawable.mascot_kitten),
                         contentDescription = tr("Maskot kucing putih yang tertidur", "Sleeping white kitten mascot"),
                         modifier = Modifier.width(112.dp),
                     )
