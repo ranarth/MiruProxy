@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,7 +111,7 @@ fun SettingsScreen(vm: MainViewModel) {
         MiruCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tr("Pengaturan ✦", "Settings ✦"), style = MaterialTheme.typography.headlineMedium)
+                    Text(tr("Pengaturan", "Settings"), style = MaterialTheme.typography.headlineMedium)
                     Text(
                         tr(
                             "Atur proxy lokal, fallback, timeout, cache, dan tampilanmu.",
@@ -120,19 +121,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Box {
-                    Image(
-                        painterResource(R.drawable.mascot_kitten),
-                        contentDescription = tr("Maskot kucing putih yang tertidur", "Sleeping white kitten mascot"),
-                        modifier = Modifier.width(112.dp),
-                    )
-                    Text(
-                        "zZ",
-                        Modifier.align(Alignment.TopEnd),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                KittenMascot(Modifier.width(124.dp).height(104.dp))
             }
         }
 
@@ -268,12 +257,12 @@ fun SettingsScreen(vm: MainViewModel) {
         SectionHeader(tr("Tampilan", "Appearance"))
         MiruCard {
             val modes = listOf(
-                Triple(ThemeMode.LIGHT, "☀", tr("Mode Terang", "Light Mode")),
-                Triple(ThemeMode.DARK, "☾", tr("Mode Gelap", "Dark Mode")),
-                Triple(ThemeMode.SYSTEM, "◐", tr("Ikuti Sistem", "System Default")),
+                ThemeMode.LIGHT to tr("Mode Terang", "Light Mode"),
+                ThemeMode.DARK to tr("Mode Gelap", "Dark Mode"),
+                ThemeMode.SYSTEM to tr("Ikuti Sistem", "System Default"),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                modes.forEach { (mode, glyph, label) ->
+                modes.forEach { (mode, label) ->
                     val selected = state.theme == mode
                     val colors = MaterialTheme.colorScheme
                     Column(
@@ -294,7 +283,11 @@ fun SettingsScreen(vm: MainViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(glyph, fontSize = 22.sp, color = colors.onSurface)
+                        when (mode) {
+                            ThemeMode.LIGHT -> SunIcon(Modifier.size(26.dp), colors.onSurface)
+                            ThemeMode.DARK -> MoonIcon(Modifier.size(26.dp), colors.onSurface)
+                            ThemeMode.SYSTEM -> SystemIcon(Modifier.size(26.dp), colors.onSurface)
+                        }
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
@@ -340,7 +333,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        tr("Dibuat oleh MiruLab untuk pembaca light novel", "Built by MiruLab for light novel readers"),
+                        tr("Dibuat oleh Ranarth untuk pembaca light novel", "Built by Ranarth for light novel readers"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

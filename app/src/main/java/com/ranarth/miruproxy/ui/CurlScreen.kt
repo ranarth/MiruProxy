@@ -179,8 +179,8 @@ fun CurlScreen(vm: MainViewModel) {
                                 "Primary model succeeded — fallback not triggered",
                             )
                             else -> tr(
-                                "Request gagal — lihat Informasi Request di bawah.",
-                                "Request failed — see Request Information below.",
+                                "Request gagal — lihat Log Aktivitas untuk detailnya.",
+                                "Request failed — see Activity Logs for details.",
                             )
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -192,7 +192,6 @@ fun CurlScreen(vm: MainViewModel) {
                     }
                 }
             }
-            MiruCard(tr("Informasi Request", "Request Information")) { LogDetails(log, includeBodies = true) }
         }
 
         MiruCard {
@@ -208,8 +207,8 @@ fun CurlScreen(vm: MainViewModel) {
                 Image(
                     painterResource(R.drawable.mascot_reading),
                     contentDescription = null,
-                    modifier = Modifier.width(118.dp).height(88.dp).clip(RoundedCornerShape(14.dp)),
-                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(118.dp).height(88.dp),
+                    contentScale = ContentScale.Fit,
                 )
             }
         }

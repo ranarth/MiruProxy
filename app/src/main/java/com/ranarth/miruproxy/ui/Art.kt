@@ -64,3 +64,166 @@ fun ReadingIllustration(modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** Bintang empat sisi (sparkle) vektor, digambar dengan Canvas. */
+fun DrawScope.sparkle(center: Offset, radius: Float, color: Color) {
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(center.x, center.y - radius)
+        quadraticBezierTo(center.x, center.y, center.x + radius, center.y)
+        quadraticBezierTo(center.x, center.y, center.x, center.y + radius)
+        quadraticBezierTo(center.x, center.y, center.x - radius, center.y)
+        quadraticBezierTo(center.x, center.y, center.x, center.y - radius)
+        close()
+    }
+    drawPath(path, color)
+}
+
+private fun DrawScope.butterfly(center: Offset, size: Float, color: Color) {
+    // Dua sayap atas dan bawah, badan kecil di tengah.
+    drawOval(color, Offset(center.x - size, center.y - size * .8f), Size(size, size * .8f))
+    drawOval(color, Offset(center.x, center.y - size * .8f), Size(size, size * .8f))
+    drawOval(color.copy(alpha = color.alpha * .7f), Offset(center.x - size * .8f, center.y), Size(size * .8f, size * .65f))
+    drawOval(color.copy(alpha = color.alpha * .7f), Offset(center.x, center.y), Size(size * .8f, size * .65f))
+    drawRoundRect(Color(0xFF42365E), Offset(center.x - size * .08f, center.y - size * .7f), Size(size * .16f, size * 1.3f), CornerRadius(size * .08f))
+}
+
+/**
+ * Maskot Home tanpa terpotong (ContentScale.Fit), dengan rak buku,
+ * sparkle, dan kupu-kupu kecil sebagai latar imut.
+ */
+@Composable
+fun HeroMascot(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        Canvas(Modifier.matchParentSize()) {
+            bookshelf(0f, size.width)
+            sparkle(Offset(size.width * .12f, size.height * .16f), size.minDimension * .09f, Color(0xFFB9A5E8))
+            sparkle(Offset(size.width * .88f, size.height * .12f), size.minDimension * .11f, Color(0xFFF0A8C8))
+            sparkle(Offset(size.width * .78f, size.height * .38f), size.minDimension * .06f, Color(0xFF9A86C7))
+            sparkle(Offset(size.width * .2f, size.height * .42f), size.minDimension * .05f, Color(0xFFF5D8E8))
+            butterfly(Offset(size.width * .86f, size.height * .62f), size.minDimension * .07f, Color(0x99F0A8C8))
+            // Hati kecil dan titik-titik bintang.
+            drawCircle(Color(0x66F0A8C8), size.minDimension * .025f, Offset(size.width * .3f, size.height * .1f))
+            drawCircle(Color(0x66B9A5E8), size.minDimension * .02f, Offset(size.width * .62f, size.height * .08f))
+            drawCircle(Color(0x66F5D8E8), size.minDimension * .03f, Offset(size.width * .06f, size.height * .55f))
+        }
+        Image(
+            painterResource(R.drawable.mascot_reading),
+            contentDescription = tr("Gadis tertidur di atas buku bersama kucing putih", "Girl asleep on a book with a white cat"),
+            modifier = Modifier.fillMaxWidth(),
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+/** Dekorasi imut di sekitar kitten Settings: zZ bertingkat, sparkle, kupu-kupu. */
+@Composable
+fun KittenMascot(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Canvas(Modifier.matchParentSize()) {
+            sparkle(Offset(size.width * .1f, size.height * .22f), size.minDimension * .08f, Color(0xFFB9A5E8))
+            sparkle(Offset(size.width * .92f, size.height * .55f), size.minDimension * .06f, Color(0xFFF0A8C8))
+            sparkle(Offset(size.width * .16f, size.height * .72f), size.minDimension * .05f, Color(0xFFF5D8E8))
+            butterfly(Offset(size.width * .12f, size.height * .45f), size.minDimension * .06f, Color(0x99B9A5E8))
+            drawCircle(Color(0x66F0A8C8), size.minDimension * .025f, Offset(size.width * .85f, size.height * .18f))
+        }
+        Image(
+            painterResource(R.drawable.mascot_kitten),
+            contentDescription = tr("Maskot kucing putih yang tertidur", "Sleeping white kitten mascot"),
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+            contentScale = ContentScale.Fit,
+        )
+        androidx.compose.foundation.layout.Column(
+            Modifier.align(Alignment.TopEnd),
+            horizontalAlignment = Alignment.End,
+        ) {
+            androidx.compose.material3.Text("z", color = Color(0xFF9588AC), style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+            androidx.compose.material3.Text("Z", color = Color(0xFF9A86C7), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+            androidx.compose.material3.Text("Z", color = Color(0xFF7C68AD), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** Ikon pause vektor (dua batang), bukan emoji. */
+@Composable
+fun PauseIcon(modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    val c = if (color == Color.Unspecified) androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer else color
+    Canvas(modifier) {
+        val w = size.width * .26f
+        val gap = size.width * .16f
+        val x = (size.width - w * 2 - gap) / 2f
+        drawRoundRect(c, Offset(x, size.height * .12f), Size(w, size.height * .76f), CornerRadius(w * .35f))
+        drawRoundRect(c, Offset(x + w + gap, size.height * .12f), Size(w, size.height * .76f), CornerRadius(w * .35f))
+    }
+}
+
+/** Ikon play vektor (segitiga membulat). */
+@Composable
+fun PlayIcon(modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    val c = if (color == Color.Unspecified) androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer else color
+    Canvas(modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * .28f, size.height * .14f)
+            lineTo(size.width * .82f, size.height * .5f)
+            lineTo(size.width * .28f, size.height * .86f)
+            close()
+        }
+        drawPath(path, c)
+    }
+}
+
+/** Ikon matahari vektor untuk mode terang. */
+@Composable
+fun SunIcon(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * .22f
+        drawCircle(color, r, center)
+        for (i in 0 until 8) {
+            val angle = i * Math.PI / 4
+            val inner = size.minDimension * .32f
+            val outer = size.minDimension * .46f
+            drawLine(
+                color,
+                Offset(center.x + (inner * kotlin.math.cos(angle)).toFloat(), center.y + (inner * kotlin.math.sin(angle)).toFloat()),
+                Offset(center.x + (outer * kotlin.math.cos(angle)).toFloat(), center.y + (outer * kotlin.math.sin(angle)).toFloat()),
+                strokeWidth = size.minDimension * .07f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** Ikon bulan sabit vektor untuk mode gelap. */
+@Composable
+fun MoonIcon(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            // Bulan sabit: lingkaran luar dipotong lingkaran offset.
+            addOval(androidx.compose.ui.geometry.Rect(size.width * .12f, size.height * .08f, size.width * .92f, size.height * .92f))
+        }
+        val cut = androidx.compose.ui.graphics.Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(size.width * .38f, size.height * .02f, size.width * 1.05f, size.height * .78f))
+        }
+        drawPath(
+            androidx.compose.ui.graphics.Path().apply {
+                op(path, cut, androidx.compose.ui.graphics.PathOperation.Difference)
+            },
+            color,
+        )
+        sparkle(Offset(size.width * .82f, size.height * .24f), size.minDimension * .1f, color)
+    }
+}
+
+/** Ikon sistem vektor: lingkaran separuh terisi, ukuran sama dengan matahari/bulan. */
+@Composable
+fun SystemIcon(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * .42f
+        drawCircle(color, r, center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * .08f))
+        drawArc(
+            color, startAngle = -90f, sweepAngle = 180f, useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2),
+        )
+    }
+}
