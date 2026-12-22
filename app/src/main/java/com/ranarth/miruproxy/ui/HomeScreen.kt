@@ -149,10 +149,10 @@ fun HomeScreen(vm: MainViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 Modifier.width(42.dp).height(42.dp)
-                                    .background(Color(0xFF241C35), RoundedCornerShape(10.dp)),
+                                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF241C35)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.width(38.dp).height(38.dp))
+                                Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             }
                             Text("MiruProxy ✦", style = MaterialTheme.typography.titleLarge)
                         }
