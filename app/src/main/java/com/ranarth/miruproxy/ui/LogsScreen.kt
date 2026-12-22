@@ -6,6 +6,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
@@ -162,32 +163,28 @@ private fun colored(line: TermLine, dark: Boolean) = buildAnnotatedString {
     }
 }
 
-/** Mockup filter chips. Mapping is honest but overlapping: a fallback success is both OK and WARN. */
-private enum class UiLogFilter(val label: String) {
-    ALL("All"), OK("OK"), ERR("ERR"), WARN("WARN"), INFO("INFO");
+private fun LogFilter.dot(): Color = when (this) {
+    LogFilter.ALL -> InfoColor
+    LogFilter.SUCCESS -> SuccessColor
+    LogFilter.FAILED -> FailedColor
+    LogFilter.TIMEOUT -> WarningColor
+    LogFilter.CACHE -> Color(0xFFD98BB5)
+    LogFilter.FALLBACK -> Color(0xFF9A86C7)
+}
 
-    fun matches(log: LogEntry): Boolean = when (this) {
-        ALL -> true
-        OK -> log.outcome == Outcome.SUCCESS
-        ERR -> log.outcome == Outcome.FAILED || log.outcome == Outcome.CANCELLED
-        WARN -> log.outcome == Outcome.TIMEOUT || log.fallbackUsed || log.attempts.any { it.outcome == "TO" }
-        INFO -> log.cache == "HIT" || log.cache == "PARTIAL" || log.outcome == Outcome.RUNNING
-    }
-
-    val dot: Color
-        get() = when (this) {
-            ALL -> InfoColor
-            OK -> SuccessColor
-            ERR -> FailedColor
-            WARN -> WarningColor
-            INFO -> Color(0xFFD98BB5)
-        }
+private fun LogFilter.label(): String = when (this) {
+    LogFilter.ALL -> tr("Semua", "All")
+    LogFilter.SUCCESS -> tr("Sukses", "Success")
+    LogFilter.FAILED -> tr("Gagal", "Failed")
+    LogFilter.TIMEOUT -> "Timeout"
+    LogFilter.CACHE -> "Cache"
+    LogFilter.FALLBACK -> "Fallback"
 }
 
 @Composable
 fun LogsScreen(vm: MainViewModel) {
     val logs by vm.logs.collectAsStateWithLifecycle()
-    var filter by rememberSaveable { mutableStateOf(UiLogFilter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<LogEntry?>(null) }
     var confirm by remember { mutableStateOf(false) }
@@ -202,7 +199,7 @@ fun LogsScreen(vm: MainViewModel) {
     }
     val now = if (paused && frozenNow > 0L) frozenNow else liveNow
     val lines = buildTerminal(
-        displayed.filter { filter.matches(it) && it.matches(LogFilter.ALL, query, formatTime(it.timestamp)) },
+        displayed.filter { it.matches(filter, query, formatTime(it.timestamp)) },
         now, I18n.lang == Lang.EN,
     )
     val list = rememberLazyListState()
@@ -238,7 +235,9 @@ fun LogsScreen(vm: MainViewModel) {
                     }
                     paused = !paused
                 }) {
-                    Text(if (paused) tr("▶ Lanjut", "▶ Resume") else tr("⏸ Jeda", "⏸ Pause"))
+                    if (paused) PlayIcon(Modifier.size(16.dp)) else PauseIcon(Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (paused) tr("Lanjut", "Resume") else tr("Jeda", "Pause"))
                 }
             }
             MiruTextField(
@@ -249,12 +248,12 @@ fun LogsScreen(vm: MainViewModel) {
                 shape = CircleShape,
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UiLogFilter.entries.forEach { f ->
+                LogFilter.entries.forEach { f ->
                     FilterChip(
                         selected = filter == f, onClick = { filter = f },
-                        label = { Text(if (f == UiLogFilter.ALL) tr("Semua", "All") else f.label) },
-                        leadingIcon = if (f == UiLogFilter.ALL) null else {
-                            { Box(Modifier.size(10.dp).background(f.dot, CircleShape)) }
+                        label = { Text(f.label()) },
+                        leadingIcon = if (f == LogFilter.ALL) null else {
+                            { Box(Modifier.size(10.dp).background(f.dot(), CircleShape)) }
                         },
                         shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
@@ -322,7 +321,7 @@ fun LogsScreen(vm: MainViewModel) {
                         painterResource(R.drawable.mascot_reading),
                         contentDescription = null,
                         modifier = Modifier.width(118.dp).height(88.dp).clip(RoundedCornerShape(14.dp)),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                     )
                 }
             }

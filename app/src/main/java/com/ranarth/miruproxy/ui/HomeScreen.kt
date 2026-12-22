@@ -157,23 +157,13 @@ fun HomeScreen(vm: MainViewModel) {
                             Text("MiruProxy ✦", style = MaterialTheme.typography.titleLarge)
                         }
                         Text(tr("Selamat datang di MiruProxy", "Welcome to MiruProxy"), style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            tr("Gateway terjemahan AI kecilmu.", "Your little AI translation gateway."),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         StatusBadge(
                             if (running) tr("Proxy Berjalan", "Proxy Running") else tr("Proxy Berhenti", "Proxy Stopped"),
                             container = if (running) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
                             content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
-                    Image(
-                        painterResource(R.drawable.mascot_reading),
-                        contentDescription = tr("Gadis tertidur di atas buku bersama kucing putih", "Girl asleep on a book with a white cat"),
-                        modifier = Modifier.width(128.dp).height(116.dp).clip(RoundedCornerShape(16.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
+                    HeroMascot(Modifier.width(156.dp).height(124.dp))
                 }
             }
         }
