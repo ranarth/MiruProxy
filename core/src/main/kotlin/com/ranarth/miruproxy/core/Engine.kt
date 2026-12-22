@@ -32,6 +32,7 @@ class RequestEngine(
     private val logs: LogStore,
     private val config: () -> AppConfig,
     private val now: () -> Long = System::currentTimeMillis,
+    private val usageCounter: UsageCounter = UsageCounter(null),
 ) {
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
     private val rateLimitedUntil = ConcurrentHashMap<String, Long>()
@@ -42,12 +43,26 @@ class RequestEngine(
         val start = now()
         val snapshot = config()
         val chunks = split(payload, snapshot.route.chunkMax)
+        val secrets = snapshot.keys.map { it.secret }
+        fun safe(text: String) = redact(text, secrets).take(8000)
+
+        val raw = payload.toString()
+        val base = LogEntry(
+            id = UUID.randomUUID().toString(), timestamp = start, source = source, outcome = Outcome.RUNNING,
+            chunks = chunks?.size ?: 1, bytes = raw.toByteArray().size, slot = sha256(raw).take(16), request = safe(raw),
+        )
+        logs.upsert(base)
+        // Dipanggil dari beberapa thread chunk, jadi disinkronkan.
+        val live = mutableListOf<Attempt>()
+        val report: (Attempt) -> Unit = { a ->
+            synchronized(live) { live.add(a.copy(detail = safe(a.detail))); logs.upsert(base.copy(attempts = live.toList())) }
+        }
 
         val results: List<ChunkResult> = if (chunks == null) {
-            listOf(runOrJoin(snapshot, payload, emptyList(), "", cancel))
+            listOf(runOrJoin(snapshot, payload, emptyList(), "", cancel, report))
         } else {
             chunks.mapIndexed { i, (sub, ids) ->
-                chunkPool.submit<ChunkResult> { runOrJoin(snapshot, sub, ids, "${i + 1}/${chunks.size}", cancel) }
+                chunkPool.submit<ChunkResult> { runOrJoin(snapshot, sub, ids, "${i + 1}/${chunks.size}", cancel, report) }
             }.map { it.get() }
         }
 
@@ -64,13 +79,7 @@ class RequestEngine(
         val key = used?.let { snapshot.key(it.keyId) }
         val usage = if (failed == null) usageOf(body) else null
         val hits = results.count { it.cache == "HIT" }
-        val secrets = snapshot.keys.map { it.secret }
-        fun safe(text: String) = redact(text, secrets).take(8000)
-
-        val log = LogEntry(
-            id = UUID.randomUUID().toString(),
-            timestamp = start,
-            source = source,
+        val log = base.copy(
             provider = key?.provider?.label ?: "-",
             model = used?.model ?: "-",
             keyLabel = key?.let { "${it.identifier} (${it.masked})" } ?: "-",
@@ -94,13 +103,22 @@ class RequestEngine(
             fallbackUsed = results.any { it.ref != null && it.ref != snapshot.route.primary && it.ok },
             chunks = results.size,
             attempts = attempts.map { it.copy(detail = safe(it.detail)) },
-            request = safe(payload.toString()),
+            out = if (failed == null) describeOutput(body) else "",
+            usage = usageCounter.snapshot(),
             response = safe(body),
             error = if (failed == null) "" else safe(errorMessage(failed.body)),
         )
-        logs.add(log)
+        logs.upsert(log)
         return EngineResult(status, body, log)
     }
+
+    /** "7(obj)" untuk objek JSON, angka untuk daftar terjemahan, kosong untuk teks biasa. */
+    private fun describeOutput(body: String): String = runCatching {
+        val content = JsonParser.parseString(body).asJsonObject.getAsJsonArray("choices")[0].asJsonObject
+            .getAsJsonObject("message").get("content").asString
+        val json = JsonParser.parseString(content).asJsonObject
+        json.get("translations")?.takeIf { it.isJsonArray }?.asJsonArray?.size()?.toString() ?: "${json.size()}(obj)"
+    }.getOrDefault("")
 
     private fun cacheKey(cfg: AppConfig, payload: JsonObject): String {
         val routes = cfg.route.chain().joinToString("\n") { ref ->
@@ -112,25 +130,25 @@ class RequestEngine(
         return sha256("$routes\n$params")
     }
 
-    private fun runOrJoin(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?): ChunkResult {
-        if (!cfg.route.cacheEnabled) return runChain(cfg, payload, ids, chunk, cancel)
+    private fun runOrJoin(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, report: (Attempt) -> Unit): ChunkResult {
+        if (!cfg.route.cacheEnabled) return runChain(cfg, payload, ids, chunk, cancel, report)
         val key = cacheKey(cfg, payload)
         cache.get(key, cfg.route.cacheTtlHours)?.let { e ->
             val ref = cfg.route.chain().firstOrNull { it.id == e.model }
             return ChunkResult(true, 200, e.body, ref, inspect(e.body, ids, wantsJson(payload)).items, "HIT",
-                listOf(Attempt(model = ref?.model ?: "", outcome = "CACHE", status = 200, chunk = chunk)))
+                listOf(Attempt(model = ref?.model ?: "", outcome = "CACHE", status = 200, chunk = chunk, at = now()).also(report)))
         }
         // Request yang bisa dibatalkan tidak dibagi, agar pembatalan tidak menimpa klien lain.
-        if (cancel != null) return runAndStore(cfg, payload, ids, chunk, cancel, key)
+        if (cancel != null) return runAndStore(cfg, payload, ids, chunk, cancel, key, report)
 
         val mine = CompletableFuture<ChunkResult>()
         val existing = inFlight.putIfAbsent(key, mine)
         if (existing != null) {
             val r = existing.get()
-            return r.copy(cache = "JOIN", attempts = listOf(Attempt(model = r.ref?.model ?: "", outcome = "JOIN", status = r.status, chunk = chunk)))
+            return r.copy(cache = "JOIN", attempts = listOf(Attempt(model = r.ref?.model ?: "", outcome = "JOIN", status = r.status, chunk = chunk, at = now()).also(report)))
         }
         try {
-            return runAndStore(cfg, payload, ids, chunk, null, key).also { mine.complete(it) }
+            return runAndStore(cfg, payload, ids, chunk, null, key, report).also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.completeExceptionally(t)
             throw t
@@ -139,39 +157,41 @@ class RequestEngine(
         }
     }
 
-    private fun runAndStore(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, key: String): ChunkResult {
-        val r = runChain(cfg, payload, ids, chunk, cancel)
+    private fun runAndStore(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, key: String, report: (Attempt) -> Unit): ChunkResult {
+        val r = runChain(cfg, payload, ids, chunk, cancel, report)
         if (r.ok && r.ref != null) cache.put(key, CacheEntry(body = r.body, model = r.ref.id))
         return r.copy(cache = "MISS")
     }
 
-    private fun runChain(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?): ChunkResult {
+    private fun runChain(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, report: (Attempt) -> Unit): ChunkResult {
         val route = cfg.route
         val deadline = now() + route.deadlineSec * 1000L
         val chain = route.chain()
-        if (chain.isEmpty()) return ChunkResult(false, 503, errorJson("Primary model belum dipilih di halaman Home"))
+        if (chain.isEmpty()) return ChunkResult(false, 503, errorJson("Primary model is not selected on the Home page"))
         // Model yang baru gagal dipindah ke belakang antrean.
         val ordered = chain.sortedBy { if ((cooldownUntil[it.id] ?: 0) > now()) 1 else 0 }
 
         val attempts = mutableListOf<Attempt>()
         val badKeys = mutableSetOf<String>()
         var lastStatus = 502
-        var lastBody = errorJson("Semua percobaan gagal")
+        var lastBody = errorJson("All attempts failed")
         var lastRef: ModelRef? = null
         var timedOut = false
 
         for (ref in ordered) {
-            if (cancel?.isCancelled == true) { lastStatus = 499; lastBody = errorJson("Request dibatalkan"); break }
+            if (cancel?.isCancelled == true) { lastStatus = 499; lastBody = errorJson("Request cancelled"); break }
             val key = cfg.key(ref.keyId)
             fun note(outcome: String, status: Int?, ms: Long, detail: String = "") {
-                attempts += Attempt(key?.provider?.label ?: "-", key?.identifier ?: "-", ref.model, status, outcome, ms, detail.take(300), chunk)
+                val attempt = Attempt(key?.provider?.label ?: "-", key?.identifier ?: "-", ref.model, status, outcome, ms, detail.take(300), chunk, now())
+                attempts += attempt
+                report(attempt)
             }
-            if (key == null || !key.enabled) { note("SKIP", null, 0, "API key nonaktif atau sudah dihapus"); lastBody = errorJson("API key tidak aktif"); continue }
-            if (key.id in badKeys) { note("SKIP", null, 0, "Key sudah ditolak provider"); continue }
+            if (key == null || !key.enabled) { note("SKIP", null, 0, "API key is disabled or deleted"); lastBody = errorJson("API key is not active"); continue }
+            if (key.id in badKeys) { note("SKIP", null, 0, "Key already rejected by provider"); continue }
             lastRef = ref
             if ((rateLimitedUntil[ref.id] ?: 0) > now()) {
-                note("COOLDOWN", 429, 0, "Menunggu cooldown rate limit")
-                lastStatus = 429; lastBody = errorJson("Rate limit, cooldown lokal aktif"); continue
+                note("COOLDOWN", 429, 0, "Waiting for rate limit cooldown")
+                lastStatus = 429; lastBody = errorJson("Rate limited, local cooldown active"); continue
             }
             val remaining = deadline - now()
             if (remaining <= 1000) break
@@ -180,6 +200,7 @@ class RequestEngine(
             timedOut = false
             try {
                 val adapter = ProviderAdapter.of(key.provider)
+                usageCounter.record(ref.model)
                 val up = transport.send(adapter.chatRequest(key, ref.model, payload), timeout, cancel)
                 val ms = now() - t0
                 if (up.status in 200..299) {
@@ -205,7 +226,7 @@ class RequestEngine(
                 }
             } catch (e: CancelledException) {
                 note("CANCELLED", null, now() - t0)
-                lastStatus = 499; lastBody = errorJson("Request dibatalkan"); break
+                lastStatus = 499; lastBody = errorJson("Request cancelled"); break
             } catch (e: SocketTimeoutException) {
                 note("TO", null, now() - t0, "Timeout ${timeout / 1000}s")
                 timedOut = true
@@ -214,7 +235,7 @@ class RequestEngine(
             } catch (e: Exception) {
                 note("ERR", null, now() - t0, "${e.javaClass.simpleName}: ${e.message}")
                 cooldownUntil[ref.id] = now() + 3000
-                lastStatus = 502; lastBody = errorJson(e.message ?: "Kesalahan jaringan")
+                lastStatus = 502; lastBody = errorJson(e.message ?: "Network error")
             }
         }
         return ChunkResult(false, lastStatus, lastBody, lastRef, attempts = attempts, timedOut = timedOut)

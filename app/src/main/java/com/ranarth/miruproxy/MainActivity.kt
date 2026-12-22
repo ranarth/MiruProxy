@@ -68,10 +68,10 @@ class MainActivity : ComponentActivity() {
                 }
                 BackHandler(enabled = tab != 0) { tab = 0 }
                 val tabs = listOf(
-                    "Home" to Icons.Filled.Home,
+                    tr("Beranda", "Home") to Icons.Filled.Home,
                     "cURL" to Icons.Filled.PlayArrow,
                     "Logs" to Icons.AutoMirrored.Filled.List,
-                    "Settings" to Icons.Filled.Settings,
+                    tr("Pengaturan", "Settings") to Icons.Filled.Settings,
                 )
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbar) },

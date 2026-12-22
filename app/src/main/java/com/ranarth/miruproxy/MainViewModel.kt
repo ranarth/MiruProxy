@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Availability(val label: String) { ONLINE("Online"), OFFLINE("Offline"), UNKNOWN("Unknown"), CHECKING("Checking") }
+enum class Availability { ONLINE, OFFLINE, UNKNOWN, CHECKING }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val app = application as MiruApp
@@ -90,8 +90,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             outcome.onSuccess { list ->
                 app.repo.update { it.copy(models = it.models + (key.id to list)) }
-                message = "${list.size} model ditemukan"
-            }.onFailure { message = redact("Gagal mengambil model: ${it.message}", listOf(key.secret)) }
+                message = tr("${list.size} model ditemukan", "${list.size} models found")
+            }.onFailure { message = redact(tr("Gagal mengambil model: ", "Could not fetch models: ") + it.message, listOf(key.secret)) }
             loadingKey = null
         }
     }
@@ -118,8 +118,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runTest() {
         if (running) return
-        if (input.isBlank()) { message = "Teks masih kosong"; return }
-        if (input.length > 20_000) { message = "Teks terlalu panjang (maks 20.000 karakter)"; return }
+        if (input.isBlank()) { message = tr("Teks masih kosong", "Text is empty"); return }
+        if (input.length > 20_000) { message = tr("Teks terlalu panjang (maks 20.000 karakter)", "Text is too long (max 20,000 characters)"); return }
         val token = CancelToken()
         cancel = token
         running = true
@@ -127,7 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val payload = Translation.payload(input, source, target)
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { app.engine.execute(payload, "cURL test", token) } }
-            outcome.onSuccess { result = it }.onFailure { message = "Gagal: ${it.javaClass.simpleName}" }
+            outcome.onSuccess { result = it }.onFailure { message = tr("Gagal: ", "Failed: ") + it.javaClass.simpleName }
             running = false
         }
     }
@@ -138,7 +138,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearLogs() { viewModelScope.launch(Dispatchers.IO) { app.logs.clear() } }
-    fun clearCache() { viewModelScope.launch(Dispatchers.IO) { app.cache.clear() }; message = "Cache dihapus" }
+    fun clearCache() { viewModelScope.launch(Dispatchers.IO) { app.cache.clear() }; message = tr("Cache dihapus", "Cache cleared") }
 
     fun reset() {
         ProxyService.stop(app)
@@ -146,7 +146,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         availability.clear()
         result = null
         clearCache()
-        message = "Konfigurasi direset"
+        app.usage.clear()
+        message = tr("Konfigurasi direset", "Configuration reset")
     }
 
     override fun onCleared() { cancel?.cancel() }

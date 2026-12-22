@@ -16,7 +16,7 @@ data class HttpRequest(
 
 data class HttpResponse(val status: Int, val body: String)
 
-class CancelledException : IOException("Request dibatalkan")
+class CancelledException : IOException("Request cancelled")
 
 /** Pembatalan yang benar-benar memutus koneksi yang sedang berjalan. */
 class CancelToken {
