@@ -32,19 +32,32 @@ class ProxyService : Service() {
         }
         thread {
             runCatching {
-                if (!app.server.isRunning(endpoint.bindHost, state.port)) app.server.start(state.port, endpoint.bindHost)
-            }.onSuccess { app.proxyRunning.value = true; app.proxyError.value = null }
-                .onFailure {
-                    app.proxyRunning.value = false
-                    app.proxyError.value = tr("Gagal membuka port ${state.port}: ", "Could not open port ${state.port}: ") + it.message
-                    stopSelf()
+                if (!app.server.isRunningFor(endpoint.bindHost, state.port, state.autoPort)) {
+                    app.server.start(state.port, endpoint.bindHost, state.autoPort)
                 }
+                app.server.port to app.server.bindReason
+            }.onSuccess { (port, reason) ->
+                app.activePort.value = port
+                app.bindReason.value = reason
+                app.proxyRunning.value = true
+                app.proxyError.value = null
+                // Port aktual bisa beda dari port pilihan (fallback): segarkan notifikasi.
+                getSystemService(NotificationManager::class.java).notify(1, notification(app.endpoint().displayUrl))
+            }.onFailure {
+                app.activePort.value = null
+                app.bindReason.value = null
+                app.proxyRunning.value = false
+                app.proxyError.value = tr("Gagal membuka port ${state.port}: ", "Could not open port ${state.port}: ") + it.message
+                stopSelf()
+            }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         app.server.stop()
+        app.activePort.value = null
+        app.bindReason.value = null
         app.proxyRunning.value = false
         super.onDestroy()
     }

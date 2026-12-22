@@ -7,6 +7,7 @@ import com.ranarth.miruproxy.core.UsageCounter
 import com.ranarth.miruproxy.core.detectLanIp
 import com.ranarth.miruproxy.core.resolveEndpoint
 import com.ranarth.miruproxy.core.LogStore
+import com.ranarth.miruproxy.core.PortBindReason
 import com.ranarth.miruproxy.core.ProxyServer
 import com.ranarth.miruproxy.core.RequestEngine
 import com.ranarth.miruproxy.core.UrlConnectionTransport
@@ -25,8 +26,14 @@ class MiruApp : Application() {
     val proxyRunning = MutableStateFlow(false)
     val proxyError = MutableStateFlow<String?>(null)
 
+    /** Port aktual yang terikat saat proxy berjalan (bisa beda dari port pilihan bila fallback). */
+    val activePort = MutableStateFlow<Int?>(null)
+    val bindReason = MutableStateFlow<PortBindReason?>(null)
+
     /** Alamat dihitung dari mode dan IP perangkat saat ini, tidak pernah ditulis tetap. */
-    fun endpoint(): Endpoint = repo.state.value.let { resolveEndpoint(it.mode, it.port, detectLanIp()) }
+    fun endpoint(): Endpoint = repo.state.value.let {
+        resolveEndpoint(it.mode, activePort.value ?: it.port, detectLanIp())
+    }
 
     override fun onCreate() {
         super.onCreate()

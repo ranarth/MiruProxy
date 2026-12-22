@@ -1,4 +1,4 @@
 <resources>
-    <color name="ic_bg">#FFEDE7FF</color>
+    <color name="ic_bg">#FF241C35</color>
     <style name="Theme.MiruProxy" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>
