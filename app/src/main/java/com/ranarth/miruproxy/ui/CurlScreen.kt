@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +31,7 @@ fun CurlScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tr("Uji Koneksi ✨", "Connection Test ✨"), style = MaterialTheme.typography.headlineSmall)
         MiruCard(tr("Uji Terjemahan", "Translation Test")) {
-            OutlinedTextField(vm.input, { vm.input = it }, Modifier.fillMaxWidth(), label = { Text(tr("Teks", "Text")) }, minLines = 4, maxLines = 10)
+            MiruTextField(vm.input, { vm.input = it }, Modifier.fillMaxWidth(), label = { Text(tr("Teks", "Text")) }, minLines = 4, maxLines = 10)
             val sources = listOf(Translation.AUTO) + Translation.languages
             Picker(tr("Dari", "From"), languageName(vm.source), sources.map(::languageName)) { name -> vm.source = sources.first { languageName(it) == name } }
             Picker(tr("Ke", "To"), languageName(vm.target), Translation.languages.map(::languageName)) { name ->
@@ -48,9 +47,13 @@ fun CurlScreen(vm: MainViewModel) {
         vm.result?.let { result ->
             val log = result.log
             MiruCard(tr("Hasil Terjemahan", "Translation Result")) {
-                Text(statusLabel(log), color = statusColor(log))
+                StatusBadge(
+                    statusLabel(log).removePrefix("● "),
+                    container = statusColor(log).copy(alpha = 0.16f),
+                    content = statusColor(log),
+                )
                 val text = if (result.status == 200) Translation.extractText(result.body) else localize(log.error)
-                SelectionContainer { Text(text) }
+                SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
                 if (result.status == 200) {
                     OutlinedButton(onClick = { copyText(context, text); vm.message = tr("Terjemahan disalin", "Translation copied") }) { Text(tr("Salin Terjemahan", "Copy Translation")) }
                 }

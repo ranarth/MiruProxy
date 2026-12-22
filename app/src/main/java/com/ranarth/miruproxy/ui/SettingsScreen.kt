@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
@@ -23,9 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +53,7 @@ import com.ranarth.miruproxy.tr
 private fun NumberField(label: String, value: Int, range: IntRange, onValid: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf(value.toString()) }
     val valid = text.toIntOrNull()?.let { it in range } == true
-    OutlinedTextField(
+    MiruTextField(
         value = text,
         onValueChange = { new ->
             text = new.filter(Char::isDigit).take(5)
@@ -62,6 +63,7 @@ private fun NumberField(label: String, value: Int, range: IntRange, onValid: (In
         isError = !valid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont),
         trailingIcon = {
             // Disimpan lewat tombol agar angka yang baru setengah diketik tidak terpakai.
             if (valid && text.toInt() != value) androidx.compose.material3.TextButton(onClick = { onValid(text.toInt()) }) { Text(tr("Simpan", "Save")) }
@@ -75,7 +77,7 @@ private fun AccessOption(title: String, description: String, selected: Boolean, 
     Row(
         Modifier.fillMaxWidth()
             .background(if (selected) colors.secondaryContainer else colors.surface, RoundedCornerShape(16.dp))
-            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, RoundedCornerShape(16.dp))
+            .border(1.dp, if (selected) InfoColor else colors.outlineVariant, RoundedCornerShape(16.dp))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -128,9 +130,18 @@ fun SettingsScreen(vm: MainViewModel) {
         MiruCard(tr("Tampilan", "Appearance")) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
-                    FilterChip(selected = state.theme == mode, onClick = { vm.app.repo.update { it.copy(theme = mode) } }, label = {
-                        Text(when (mode) { ThemeMode.SYSTEM -> tr("Ikuti sistem", "System"); ThemeMode.LIGHT -> tr("Terang", "Light"); ThemeMode.DARK -> tr("Gelap", "Dark") })
-                    })
+                    FilterChip(
+                        selected = state.theme == mode, onClick = { vm.app.repo.update { it.copy(theme = mode) } },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        label = {
+                            Text(when (mode) { ThemeMode.SYSTEM -> tr("Ikuti sistem", "System"); ThemeMode.LIGHT -> tr("Terang", "Light"); ThemeMode.DARK -> tr("Gelap", "Dark") })
+                        },
+                    )
                 }
             }
         }
@@ -139,7 +150,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 state.mode == BindMode.LOCAL) { applyServer(BindMode.LOCAL, state.port) }
             AccessOption(tr("Akses LAN", "LAN Access"), tr("Perangkat lain di Wi-Fi yang sama bisa memakai proxy.", "Other devices on your Wi-Fi can use the proxy."),
                 state.mode == BindMode.LAN) { applyServer(BindMode.LAN, state.port) }
-            Text(endpoint?.displayUrl ?: "…", color = MaterialTheme.colorScheme.primary)
+            Text(endpoint?.displayUrl ?: "…", fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium)
             EndpointWarnings(endpoint)
             NumberField("Port", state.port, 1024..65535) { n -> if (isValidPort(n)) applyServer(state.mode, n) }
             OutlinedButton(enabled = state.port != DEFAULT_PORT, onClick = { applyServer(state.mode, DEFAULT_PORT) }) {
