@@ -103,7 +103,19 @@ fun LogEntry.matches(filter: LogFilter, query: String, time: String): Boolean {
         LogFilter.FALLBACK -> fallbackUsed
     }
     val q = query.trim().lowercase()
-    return ok && (q.isEmpty() || listOf(provider, model, time).any { q in it.lowercase() })
+    if (!ok || q.isEmpty()) return ok
+    // Pencarian UI: model, request id, status, provider, sumber, waktu, HTTP, cache.
+    val statusWords = when (outcome) {
+        Outcome.SUCCESS -> "ok success sukses"
+        Outcome.FAILED -> "err error failed gagal"
+        Outcome.TIMEOUT -> "warn timeout"
+        Outcome.RUNNING -> "info running berjalan"
+        Outcome.CANCELLED -> "err cancelled dibatalkan"
+    } + if (fallbackUsed) " warn fallback" else "" +
+        if (cache == "HIT" || cache == "PARTIAL") " info cache" else ""
+    val fields = listOf(provider, model, time, source, keyLabel, id, slot, cache, statusWords,
+        httpStatus?.toString() ?: "", outcome.name)
+    return fields.any { q in it.lowercase() }
 }
 
 private val SECRET_PATTERNS = listOf(

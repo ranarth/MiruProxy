@@ -9,29 +9,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,11 +53,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranarth.miruproxy.Availability
@@ -79,11 +86,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private fun AppConfig.describe(ref: ModelRef): String {
-    val key = key(ref.keyId) ?: return "${ref.model} ${tr("(key dihapus)", "(key deleted)")}"
-    return "${ref.model} · ${key.identifier}" + if (key.enabled) "" else tr(" (nonaktif)", " (disabled)")
-}
-
 /** Dipakai Beranda dan Pengaturan: IP LAN diperiksa ulang tiap beberapa detik. */
 @Composable
 fun rememberEndpoint(vm: MainViewModel, mode: BindMode, port: Int): Endpoint? {
@@ -96,11 +98,31 @@ fun rememberEndpoint(vm: MainViewModel, mode: BindMode, port: Int): Endpoint? {
     return endpoint
 }
 
+@Composable
+fun RunningBadge(running: Boolean, modifier: Modifier = Modifier) {
+    StatusBadge(
+        if (running) tr("Berjalan", "Running") else tr("Berhenti", "Stopped"),
+        container = if (running) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+        content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+        modifier = modifier,
+    )
+}
+
+private fun providerGlyph(provider: ProviderType) = when (provider) {
+    ProviderType.GEMINI -> "✦"
+    ProviderType.OPENAI -> "⚡"
+    ProviderType.DEEPSEEK -> "◐"
+    ProviderType.OPENROUTER -> "◎"
+    ProviderType.ANTHROPIC -> "✳"
+    ProviderType.CUSTOM -> "⌘"
+}
+
 private enum class PickTarget { PRIMARY, FALLBACK }
 
 @Composable
 fun HomeScreen(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val running by vm.app.proxyRunning.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<ApiKey?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ApiKey?>(null) }
@@ -109,6 +131,7 @@ fun HomeScreen(vm: MainViewModel) {
     val config = state.config
     val route = config.route
     val usable = config.keys.filter { it.enabled }
+    val primaryKey = route.primary?.let { config.key(it.keyId) }
 
     fun openPicker(target: PickTarget) {
         val key = usable.firstOrNull { it.id == pickerKey } ?: usable.firstOrNull() ?: return
@@ -118,71 +141,236 @@ fun HomeScreen(vm: MainViewModel) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Hero
         item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(72.dp))
-                    Column {
-                        Text("MiruProxy", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(tr("Proxy API AI untuk terjemahan light novel ✨", "AI API Proxy for Light Novel Translation ✨"),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MiruCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                Modifier.width(42.dp).height(42.dp)
+                                    .background(Color(0xFF241C35), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.width(38.dp).height(38.dp))
+                            }
+                            Text("MiruProxy ✦", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Text(tr("Selamat datang di MiruProxy", "Welcome to MiruProxy"), style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            tr("Gateway terjemahan AI kecilmu.", "Your little AI translation gateway."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        StatusBadge(
+                            if (running) tr("Proxy Berjalan", "Proxy Running") else tr("Proxy Berhenti", "Proxy Stopped"),
+                            container = if (running) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+                            content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    Image(
+                        painterResource(R.drawable.art_reading),
+                        contentDescription = tr("Gadis tertidur di atas buku bersama kucing putih", "Girl asleep on a book with a white cat"),
+                        modifier = Modifier.width(128.dp).height(116.dp).clip(RoundedCornerShape(16.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        }
+        // API Keys
+        item {
+            SectionHeader("API Keys") {
+                Button(onClick = { adding = true }) { Text(tr("+ Tambah API Key", "+ Add API Key")) }
+            }
+        }
+        if (config.keys.isEmpty()) {
+            item {
+                MiruCard {
+                    Text(tr("Belum ada API key. Mulai dari sini.", "No API key yet. Start here."))
+                }
+            }
+        }
+        items(config.keys, key = { it.id }) { key ->
+            MiruCard {
+                Row(
+                    Modifier.fillMaxWidth().clickable { editing = key },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.width(48.dp).height(48.dp)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(providerGlyph(key.provider), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(key.identifier, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            key.masked,
+                            fontFamily = MonoFont,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    MiruSwitch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val connected = key.enabled && route.primary?.keyId == key.id
+                    StatusBadge(
+                        when {
+                            !key.enabled -> tr("Nonaktif", "Disabled")
+                            connected -> tr("Terhubung", "Connected")
+                            else -> "Standby"
+                        },
+                        container = if (key.enabled) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+                        content = if (key.enabled) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Box(Modifier.weight(1f))
+                    CircleIconButton(
+                        contentDescription = tr("Ubah", "Edit"),
+                        container = MaterialTheme.colorScheme.surfaceContainer,
+                        content = MaterialTheme.colorScheme.onSurface,
+                        onClick = { editing = key },
+                    ) { Icon(Icons.Filled.Edit, contentDescription = tr("Ubah", "Edit")) }
+                    CircleIconButton(
+                        contentDescription = tr("Hapus", "Delete"),
+                        container = MaterialTheme.colorScheme.errorContainer,
+                        content = MaterialTheme.colorScheme.onErrorContainer,
+                        onClick = { deleting = key },
+                    ) { Icon(Icons.Filled.Delete, contentDescription = tr("Hapus", "Delete")) }
+                }
+            }
+        }
+        // Proxy
+        item { ProxySection(vm, hasKey = usable.isNotEmpty(), running = running) }
+        // Primary Model
+        item {
+            SectionHeader("Primary Model") {
+                StatusBadge(
+                    "Primary",
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                    showDot = false,
+                )
+            }
+        }
+        item {
+            MiruCard(highlighted = true) {
+                val primary = route.primary
+                if (primary == null) {
+                    Text(tr("Belum dipilih.", "Not selected."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(primary.model, fontFamily = MonoFont, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                primaryKey?.let { "${it.provider.label} · ${it.identifier}" }
+                                    ?: tr("(key dihapus)", "(key deleted)"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // Honest availability: only claim Available/Offline after a real check.
+                        when (vm.availability[primary.id]) {
+                            Availability.ONLINE -> StatusBadge(tr("Tersedia", "Available"), SuccessContainer, OnSuccessContainer)
+                            Availability.OFFLINE -> StatusBadge("Offline", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                            Availability.CHECKING -> StatusBadge(tr("Memeriksa", "Checking"), WarningContainer, OnWarningContainer)
+                            else -> {}
+                        }
                     }
                 }
-                ReadingIllustration()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    FilledTonalButton(onClick = { openPicker(PickTarget.PRIMARY) }, enabled = usable.isNotEmpty()) {
+                        Text(tr("☰ Pilih Model", "☰ Select Model"))
+                    }
+                }
+                if (usable.isEmpty()) Text(tr("Tambahkan API key dulu.", "Add an API key first."), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        // Fallback Models
+        item {
+            SectionHeader("Fallback Models") {
+                FilledTonalButton(onClick = { openPicker(PickTarget.FALLBACK) }, enabled = usable.isNotEmpty()) {
+                    Text(tr("+ Tambah Fallback Model", "+ Add Fallback Model"))
+                }
             }
         }
         item {
             MiruCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔑 API Keys", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    FilledTonalButton(onClick = { adding = true }) { Text(tr("+ Tambah", "+ Add")) }
+                if (route.fallbacks.isEmpty()) {
+                    Text(tr("Belum ada model cadangan.", "No backup model yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (config.keys.isEmpty()) Text(tr("Belum ada API key. Mulai dari sini.", "No API key yet. Start here."))
-                config.keys.forEach { key ->
-                    HorizontalDivider()
-                    Row(Modifier.fillMaxWidth().clickable { editing = key }, verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(key.provider.label.take(1), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                route.fallbacks.forEachIndexed { i, ref ->
+                    val refKey = config.key(ref.keyId)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            Modifier.width(36.dp).height(36.dp)
+                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("#${i + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(key.identifier, fontWeight = FontWeight.SemiBold)
-                            Text(key.masked, fontFamily = MonoFont, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            StatusBadge(
-                                if (key.enabled) tr("Aktif", "Active") else tr("Nonaktif", "Disabled"),
-                                container = if (key.enabled) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
-                                content = if (key.enabled) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                            Text(ref.model, fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                refKey?.provider?.label ?: tr("(key dihapus)", "(key deleted)"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { deleting = key }) { Icon(Icons.Filled.Delete, tr("Hapus", "Delete"), tint = MaterialTheme.colorScheme.error) }
-                        MiruSwitch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
+                        IconButton(enabled = i > 0, onClick = { vm.moveFallback(i, -1) }) {
+                            Icon(Icons.Filled.KeyboardArrowUp, tr("Naikkan", "Move up"))
+                        }
+                        IconButton(enabled = i < route.fallbacks.lastIndex, onClick = { vm.moveFallback(i, 1) }) {
+                            Icon(Icons.Filled.KeyboardArrowDown, tr("Turunkan", "Move down"))
+                        }
+                        CircleIconButton(
+                            contentDescription = tr("Hapus", "Remove"),
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                            onClick = { vm.removeFallback(ref) },
+                        ) { Icon(Icons.Filled.Close, contentDescription = tr("Hapus", "Remove")) }
                     }
                 }
             }
         }
-        item { EndpointCard(vm, hasKey = usable.isNotEmpty()) }
+        // Proxy Status
+        item { SectionHeader(tr("Status Proxy", "Proxy Status")) }
         item {
-            MiruCard("Primary Model") {
-                val primary = route.primary
-                if (primary == null) Text(tr("Belum dipilih.", "Not selected."))
-                else Text("● ${config.describe(primary)}", fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Button(onClick = { openPicker(PickTarget.PRIMARY) }, enabled = usable.isNotEmpty()) { Text(tr("🔍 Pilih Model", "🔍 Choose Model")) }
-                if (usable.isEmpty()) Text(tr("Tambahkan API key dulu.", "Add an API key first."), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item {
-            MiruCard("Fallback Models") {
-                SwitchRow(tr("Aktifkan fallback", "Enable fallback"), route.fallbackEnabled) { on -> vm.route { it.copy(fallbackEnabled = on) } }
-                if (route.fallbacks.isEmpty()) Text(tr("Belum ada model cadangan.", "No backup model yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                route.fallbacks.forEachIndexed { i, ref ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}. ${config.describe(ref)}", Modifier.weight(1f), fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium)
-                        IconButton(enabled = i > 0, onClick = { vm.moveFallback(i, -1) }) { Icon(Icons.Filled.KeyboardArrowUp, tr("Naikkan", "Move up")) }
-                        IconButton(enabled = i < route.fallbacks.lastIndex, onClick = { vm.moveFallback(i, 1) }) { Icon(Icons.Filled.KeyboardArrowDown, tr("Turunkan", "Move down")) }
-                        IconButton(onClick = { vm.removeFallback(ref) }) { Icon(Icons.Filled.Close, tr("Hapus", "Remove")) }
+            MiruCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("Keadaan", "State"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        RunningBadge(running)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Active Provider", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(primaryKey?.provider?.label ?: "—", style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                Button(onClick = { openPicker(PickTarget.FALLBACK) }, enabled = usable.isNotEmpty()) { Text(tr("🔍 Tambah Model", "🔍 Add Model")) }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Primary Model", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(route.primary?.model ?: "—", fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Fallbacks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            tr("${route.fallbacks.size} terkonfigurasi", "${route.fallbacks.size} configured"),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
             }
         }
     }
@@ -205,9 +393,8 @@ fun HomeScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun EndpointCard(vm: MainViewModel, hasKey: Boolean) {
+private fun ProxySection(vm: MainViewModel, hasKey: Boolean, running: Boolean) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val running by vm.app.proxyRunning.collectAsStateWithLifecycle()
     val error by vm.app.proxyError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val endpoint = rememberEndpoint(vm, state.mode, state.port)
@@ -216,28 +403,61 @@ private fun EndpointCard(vm: MainViewModel, hasKey: Boolean) {
 
     // Key terakhir dihapus atau dimatikan saat proxy berjalan.
     LaunchedEffect(hasKey, running) { if (!hasKey && running) ProxyService.stop(context) }
-
     LaunchedEffect(state.lang) { if (vm.app.proxyRunning.value) ProxyService.start(context) }
 
-    MiruCard(tr("Endpoint kamu", "Your Endpoint")) {
-        Text(endpoint?.displayUrl ?: "…", fontFamily = MonoFont, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleLarge)
-        Button(enabled = endpoint != null, modifier = Modifier.fillMaxWidth(), onClick = {
-            copyText(context, endpoint!!.displayUrl); vm.message = tr("Endpoint disalin", "Endpoint copied")
-        }) { Text("Copy Endpoint") }
-        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-            copyText(context, state.token); vm.message = tr("Token disalin", "Token copied")
-        }) { Text(tr("Copy Token (isi sebagai API key)", "Copy Token (use as API key)")) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (running) tr("Proxy aktif", "Proxy is running") else tr("Start Proxy (mati)", "Start Proxy (off)"), Modifier.weight(1f))
-            MiruSwitch(checked = running, enabled = hasKey || running, onCheckedChange = { on ->
-                if (!on) ProxyService.stop(context)
-                else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else ProxyService.start(context)
-            })
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader("Proxy") { RunningBadge(running) }
+        MiruCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Endpoint Lokal", "Local Endpoint"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        endpoint?.displayUrl ?: "…",
+                        fontFamily = MonoFont,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
+                    enabled = running || hasKey,
+                    onClick = {
+                        if (running) ProxyService.stop(context)
+                        else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else ProxyService.start(context)
+                    },
+                ) {
+                    Text(if (running) "◉ Stop" else tr("▶ Mulai", "▶ Start"))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    enabled = endpoint != null,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        copyText(context, endpoint!!.displayUrl); vm.message = tr("Endpoint disalin", "Endpoint copied")
+                    },
+                ) { Text("⧉ Copy Endpoint", maxLines = 1) }
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        copyText(context, state.token); vm.message = tr("Token disalin", "Token copied")
+                    },
+                ) { Text("⚿ Copy Token", maxLines = 1) }
+            }
+            Text(
+                tr(
+                    "Salin Endpoint sebagai endpoint API (Base URL), dan Salin Token untuk dipakai sebagai API Key.",
+                    "Copy Endpoint as API endpoint (Base URL), and Copy Token to use as API Key.",
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!hasKey) Text(tr("Isi API Key dulu untuk menyalakan proxy.", "Add an API Key first to start the proxy."), color = FailedColor)
+            EndpointWarnings(endpoint)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        if (!hasKey) Text(tr("Isi API Key dulu untuk menyalakan proxy.", "Add an API Key first to start the proxy."), color = FailedColor)
-        EndpointWarnings(endpoint)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
 
@@ -312,7 +532,7 @@ private fun KeyDialog(existing: ApiKey?, onSave: (ApiKey) -> Unit, onDismiss: ()
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::save) { Text(tr("Simpan", "Save")) } },
+        confirmButton = { TextButton(onClick = ::save) { Text(tr("Simpan API Key", "Save API Key")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Batal", "Cancel")) } },
     )
 }
@@ -336,7 +556,7 @@ private fun ModelSheet(
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (target == PickTarget.PRIMARY) tr("Pilih Primary Model", "Choose Primary Model") else tr("Tambah Fallback Model", "Add Fallback Model"),
+                    Text(if (target == PickTarget.PRIMARY) tr("Pilih Primary Model", "Select Primary Model") else tr("Tambah Fallback Model", "Add Fallback Model"),
                         style = MaterialTheme.typography.titleLarge)
                     Picker("API Key", "${key.identifier} (${key.provider.label})", keys.map { "${keys.indexOf(it) + 1}. ${it.identifier} (${it.provider.label})" }) { label ->
                         keys.getOrNull(label.substringBefore('.').toInt() - 1)?.let(onKey)
