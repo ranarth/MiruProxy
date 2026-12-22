@@ -8,11 +8,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,27 +88,23 @@ private val Dark = darkColorScheme(
     surfaceContainerHighest = Color(0xFF382E52),
 )
 
-// Downloadable Google Fonts (via Google Play services) instead of bundled TTFs:
-// text falls back to the system font until the download finishes, and on
-// devices without Play services.
-@OptIn(ExperimentalTextApi::class)
-private val FontProvider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = R.array.com_google_android_gms_fonts_certs,
+// Bundled TTFs in res/font (OFL licenses in assets/licenses).
+val HeadlineFont = FontFamily(
+    Font(R.font.mulish_semibold, FontWeight.SemiBold),
+    Font(R.font.mulish_bold, FontWeight.Bold),
 )
 
-@OptIn(ExperimentalTextApi::class)
-private fun googleFontFamily(name: String, vararg weights: FontWeight) = FontFamily(
-    weights.map { weight -> Font(googleFont = GoogleFont(name), fontProvider = FontProvider, weight = weight) },
+val BodyFont = FontFamily(
+    Font(R.font.commissioner_regular, FontWeight.Normal),
+    Font(R.font.commissioner_medium, FontWeight.Medium),
+    Font(R.font.commissioner_semibold, FontWeight.SemiBold),
 )
-
-val HeadlineFont = googleFontFamily("Mulish", FontWeight.SemiBold, FontWeight.Bold)
-
-val BodyFont = googleFontFamily("Commissioner", FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold)
 
 /** API keys, endpoint URLs, model ids, and the Logs terminal. */
-val MonoFont = googleFontFamily("Source Code Pro", FontWeight.Normal, FontWeight.Medium)
+val MonoFont = FontFamily(
+    Font(R.font.source_code_pro_regular, FontWeight.Normal),
+    Font(R.font.source_code_pro_medium, FontWeight.Medium),
+)
 
 private val MiruTypography = Typography(
     displayLarge = TextStyle(fontFamily = HeadlineFont, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = -0.3.sp),
