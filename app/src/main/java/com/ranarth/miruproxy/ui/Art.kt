@@ -22,7 +22,7 @@ private val Shelf = Color(0x599588AC)
 private val Spines = listOf(Color(0x66B9A5E8), Color(0x66D6C5F3), Color(0x66F5D8E8), Color(0x669A86C7), Color(0x66E9DDFF))
 
 /** Rak buku lembut di belakang ilustrasi, ukurannya mengikuti lebar layar. */
-private fun DrawScope.bookshelf(left: Float, width: Float) {
+private fun DrawScope.bookshelf(left: Float, width: Float, alpha: Float = 1f) {
     val row = size.height / 3f
     val unit = width / 9f
     for (level in 0..2) {
@@ -34,16 +34,16 @@ private fun DrawScope.bookshelf(left: Float, width: Float) {
             val w = unit * (.55f + ((i * 3) % 4) * .12f)
             // Sesekali ada celah dan buku yang disusun mendatar.
             if (i % 7 == 5) {
-                for (k in 0..2) drawRoundRect(Spines[(i + k) % Spines.size], Offset(x, floor - (k + 1) * row * .12f), Size(w * 1.8f, row * .1f), CornerRadius(3f))
+                for (k in 0..2) drawRoundRect(Spines[(i + k) % Spines.size].copy(alpha = Spines[(i + k) % Spines.size].alpha * alpha), Offset(x, floor - (k + 1) * row * .12f), Size(w * 1.8f, row * .1f), CornerRadius(3f))
                 x += w * 2f
             } else {
-                drawRoundRect(Spines[i % Spines.size], Offset(x, floor - h), Size(w, h), CornerRadius(4f))
-                drawRect(Color(0x80FFFFFF), Offset(x + w * .2f, floor - h * .8f), Size(w * .6f, 3f))
+                drawRoundRect(Spines[i % Spines.size].copy(alpha = Spines[i % Spines.size].alpha * alpha), Offset(x, floor - h), Size(w, h), CornerRadius(4f))
+                drawRect(Color(0x80FFFFFF).copy(alpha = .5f * alpha), Offset(x + w * .2f, floor - h * .8f), Size(w * .6f, 3f))
                 x += w + 3f
             }
             i++
         }
-        drawRoundRect(Shelf, Offset(left, floor), Size(width, 6f), CornerRadius(3f))
+        drawRoundRect(Shelf.copy(alpha = Shelf.alpha * alpha), Offset(left, floor), Size(width, 6f), CornerRadius(3f))
     }
 }
 
@@ -95,7 +95,6 @@ private fun DrawScope.butterfly(center: Offset, size: Float, color: Color) {
 fun HeroMascot(modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.matchParentSize()) {
-            bookshelf(0f, size.width)
             sparkle(Offset(size.width * .12f, size.height * .16f), size.minDimension * .09f, Color(0xFFB9A5E8))
             sparkle(Offset(size.width * .88f, size.height * .12f), size.minDimension * .11f, Color(0xFFF0A8C8))
             sparkle(Offset(size.width * .78f, size.height * .38f), size.minDimension * .06f, Color(0xFF9A86C7))
@@ -225,5 +224,18 @@ fun SystemIcon(modifier: Modifier = Modifier, color: Color) {
             color, startAngle = -90f, sweepAngle = 180f, useCenter = true,
             topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2),
         )
+    }
+}
+
+/** Latar rak buku memanjang selebar hero card, plus sparkle halus. */
+@Composable
+fun HeroBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        bookshelf(0f, size.width, alpha = .55f)
+        sparkle(Offset(size.width * .55f, size.height * .18f), size.minDimension * .07f, Color(0x66B9A5E8))
+        sparkle(Offset(size.width * .93f, size.height * .3f), size.minDimension * .08f, Color(0x66F0A8C8))
+        sparkle(Offset(size.width * .72f, size.height * .55f), size.minDimension * .05f, Color(0x669A86C7))
+        drawCircle(Color(0x55F0A8C8), size.minDimension * .02f, Offset(size.width * .38f, size.height * .12f))
+        drawCircle(Color(0x55B9A5E8), size.minDimension * .018f, Offset(size.width * .84f, size.height * .14f))
     }
 }
