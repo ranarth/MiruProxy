@@ -6,7 +6,9 @@ import com.google.gson.JsonParser
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
@@ -18,6 +20,14 @@ import kotlin.concurrent.thread
 private const val MAX_BODY = 4 * 1024 * 1024
 private const val MAX_HEADER_LINE = 16 * 1024
 
+/** Alasan port aktif terpilih saat Automatic Port Selection bekerja. */
+enum class PortBindReason { PREFERRED, FALLBACK_RANGE, EPHEMERAL, MANUAL_STRICT }
+
+data class BoundPort(val port: Int, val reason: PortBindReason)
+
+/** Rentang cadangan bila port pilihan sedang dipakai proses lain. */
+val PORT_FALLBACK_RANGE: IntRange = 8788..8799
+
 /**
  * HTTP server kecil. Mode local hanya loopback; mode lan bisa dijangkau satu jaringan Wi-Fi.
  * Semua endpoint selain /health wajib token. Request tetap diproses walau klien putus.
@@ -28,15 +38,79 @@ class ProxyServer(private val engine: RequestEngine, private val config: () -> A
 
     val port: Int get() = server?.localPort ?: -1
 
+    /** Alasan port aktif terpilih; null bila server berhenti. */
+    @Volatile var bindReason: PortBindReason? = null
+        private set
+
     private var host = ""
+    private var boundPreferred = -1
+    private var boundAuto = false
 
     @Synchronized fun isRunning(bindHost: String, bindPort: Int) = server?.isClosed == false && host == bindHost && port == bindPort
 
-    /** [bindHost] berasal dari [resolveEndpoint]: loopback (mode local) atau 0.0.0.0 (mode lan). */
+    /** true bila server sudah berjalan dengan konfigurasi port yang sama persis. */
+    @Synchronized fun isRunningFor(bindHost: String, preferredPort: Int, autoPortSelection: Boolean) =
+        server?.isClosed == false && host == bindHost && boundPreferred == preferredPort && boundAuto == autoPortSelection
+
+    /**
+     * Mengikat socket langsung (tanpa cek-lalu-buka-ulang, jadi tidak ada celah TOCTOU):
+     * port pilihan -> [PORT_FALLBACK_RANGE] -> ephemeral pilihan OS.
+     * Bila [autoPortSelection] mati, port pilihan wajib bebas atau gagal.
+     * [bindHost] berasal dari [resolveEndpoint]: loopback (mode local) atau 0.0.0.0 (mode lan).
+     */
+    @Synchronized fun start(preferredPort: Int, bindHost: String, autoPortSelection: Boolean): BoundPort {
+        require(isValidPort(preferredPort)) { "Port must be 1024-65535" }
+        stop()
+        val candidates: List<Pair<Int, PortBindReason>> = if (!autoPortSelection) {
+            listOf(preferredPort to PortBindReason.MANUAL_STRICT)
+        } else {
+            listOf(preferredPort to PortBindReason.PREFERRED) +
+                PORT_FALLBACK_RANGE.filter { it != preferredPort }.map { it to PortBindReason.FALLBACK_RANGE } +
+                (0 to PortBindReason.EPHEMERAL)
+        }
+        var lastError: IOException? = null
+        for ((candidate, reason) in candidates) {
+            val socket = tryBind(candidate, bindHost) { lastError = it } ?: continue
+            host = bindHost
+            boundPreferred = preferredPort
+            boundAuto = autoPortSelection
+            bindReason = reason
+            serve(socket)
+            return BoundPort(socket.localPort, reason)
+        }
+        throw IOException(
+            if (autoPortSelection) "Could not bind preferred, fallback, or ephemeral port"
+            else "Port $preferredPort is already in use",
+            lastError,
+        )
+    }
+
+    /** Port 0 = ephemeral (dipakai test); selain itu ikat persis port tersebut. */
     @Synchronized fun start(port: Int, bindHost: String): Int {
         stop()
         val socket = ServerSocket(port, 50, InetAddress.getByName(bindHost))
         host = bindHost
+        boundPreferred = port
+        boundAuto = false
+        bindReason = if (port == 0) PortBindReason.EPHEMERAL else PortBindReason.MANUAL_STRICT
+        serve(socket)
+        return socket.localPort
+    }
+
+    private fun tryBind(port: Int, bindHost: String, onError: (IOException) -> Unit): ServerSocket? {
+        val socket = ServerSocket()
+        return try {
+            socket.reuseAddress = true
+            socket.bind(InetSocketAddress(InetAddress.getByName(bindHost), port), 50)
+            socket
+        } catch (e: IOException) {
+            onError(e)
+            runCatching { socket.close() }
+            null
+        }
+    }
+
+    private fun serve(socket: ServerSocket) {
         val workers = ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, LinkedBlockingQueue(32)).apply { allowCoreThreadTimeOut(true) }
         server = socket
         pool = workers
@@ -46,7 +120,6 @@ class ProxyServer(private val engine: RequestEngine, private val config: () -> A
                 runCatching { workers.execute { handle(client) } }.onFailure { client.close() }
             }
         }
-        return socket.localPort
     }
 
     @Synchronized fun stop() {
@@ -54,6 +127,8 @@ class ProxyServer(private val engine: RequestEngine, private val config: () -> A
         pool?.shutdown()
         server = null
         pool = null
+        bindReason = null
+        boundPreferred = -1
     }
 
     private fun readLine(input: InputStream): String? {

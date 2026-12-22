@@ -57,6 +57,8 @@ import com.ranarth.miruproxy.R
 import com.ranarth.miruproxy.ThemeMode
 import com.ranarth.miruproxy.core.BindMode
 import com.ranarth.miruproxy.core.DEFAULT_PORT
+import com.ranarth.miruproxy.core.PORT_FALLBACK_RANGE
+import com.ranarth.miruproxy.core.PortBindReason
 import com.ranarth.miruproxy.core.isValidPort
 import com.ranarth.miruproxy.tr
 
@@ -86,6 +88,8 @@ private fun NumberField(label: String, value: Int, range: IntRange, onValid: (In
 fun SettingsScreen(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val running by vm.app.proxyRunning.collectAsStateWithLifecycle()
+    val activePort by vm.app.activePort.collectAsStateWithLifecycle()
+    val bindReason by vm.app.bindReason.collectAsStateWithLifecycle()
     val route = state.config.route
     var confirmReset by remember { mutableStateOf(false) }
     var confirmLogs by remember { mutableStateOf(false) }
@@ -196,9 +200,34 @@ fun SettingsScreen(vm: MainViewModel) {
             OutlinedButton(onClick = vm::clearCache) { Text(tr("Hapus Cache", "Clear Cache")) }
         }
 
-        // Network Configuration (no fake auto-port / LAN token controls)
+        // Network Configuration
         SectionHeader(tr("Konfigurasi Jaringan", "Network Configuration"))
         MiruCard {
+            SwitchRow(tr("Pemilihan Port Otomatis", "Automatic Port Selection"), state.autoPort) { on ->
+                vm.app.repo.update { it.copy(autoPort = on) }
+                if (running) ProxyService.start(context)
+            }
+            Text(
+                tr(
+                    "Memilih port bebas otomatis: ${state.port}, lalu ${PORT_FALLBACK_RANGE.first}–${PORT_FALLBACK_RANGE.last}, terakhir port dari sistem.",
+                    "Picks an open local port automatically: ${state.port}, then ${PORT_FALLBACK_RANGE.first}–${PORT_FALLBACK_RANGE.last}, finally an OS-assigned port.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (running && activePort != null) {
+                val reasonText = when (bindReason) {
+                    PortBindReason.PREFERRED -> tr("port pilihan", "preferred")
+                    PortBindReason.FALLBACK_RANGE -> tr("fallback", "fallback")
+                    PortBindReason.EPHEMERAL -> tr("dari sistem", "auto OS")
+                    else -> tr("manual", "manual")
+                }
+                StatusBadge(
+                    tr("Aktif :$activePort ($reasonText)", "Active :$activePort ($reasonText)"),
+                    container = SuccessContainer,
+                    content = OnSuccessContainer,
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().clickable { advancedOpen = !advancedOpen },
                 verticalAlignment = Alignment.CenterVertically,
@@ -210,7 +239,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 )
             }
             if (advancedOpen) {
-                NumberField(tr("Port manual", "Manual Port"), state.port, 1024..65535) { n -> if (isValidPort(n)) applyServer(state.mode, n) }
+                NumberField(if (state.autoPort) tr("Port pilihan", "Preferred Port") else tr("Port manual", "Manual Port"), state.port, 1024..65535) { n -> if (isValidPort(n)) applyServer(state.mode, n) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
                         enabled = state.port != DEFAULT_PORT,

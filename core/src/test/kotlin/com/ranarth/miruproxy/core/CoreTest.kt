@@ -158,6 +158,27 @@ class CoreTest {
         } finally { server.stop() }
     }
 
+    @Test fun autoPortFallsBackAndManualStrictFails() {
+        val occupier = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        val server = ProxyServer(engine { ok() }, { config }, { "tok" })
+        try {
+            // Port pilihan dipakai: auto pindah ke rentang fallback, manual ketat gagal.
+            val bound = server.start(occupier.localPort, "127.0.0.1", autoPortSelection = true)
+            assertEquals(PortBindReason.FALLBACK_RANGE, bound.reason)
+            assertTrue(bound.port in PORT_FALLBACK_RANGE)
+            assertEquals(bound.port, server.port)
+            server.stop()
+            val strict = runCatching { server.start(occupier.localPort, "127.0.0.1", autoPortSelection = false) }
+            assertTrue(strict.exceptionOrNull() is java.io.IOException)
+            // Port pilihan bebas: dipakai langsung.
+            val free = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+            val preferred = free.localPort; free.close()
+            val direct = server.start(preferred, "127.0.0.1", autoPortSelection = true)
+            assertEquals(PortBindReason.PREFERRED, direct.reason)
+            assertEquals(preferred, direct.port)
+        } finally { server.stop(); occupier.close() }
+    }
+
     @Test fun realTransportTimesOutAndCancels() {
         val silent = ServerSocket(0)
         try {
