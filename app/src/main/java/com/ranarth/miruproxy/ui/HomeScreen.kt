@@ -33,14 +33,13 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -118,7 +117,7 @@ fun HomeScreen(vm: MainViewModel) {
         if (state.models[key.id].isNullOrEmpty()) vm.fetchModels(key)
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -148,12 +147,15 @@ fun HomeScreen(vm: MainViewModel) {
                         }
                         Column(Modifier.weight(1f)) {
                             Text(key.identifier, fontWeight = FontWeight.SemiBold)
-                            Text(key.masked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (key.enabled) tr("● Aktif", "● Active") else tr("○ Nonaktif", "○ Disabled"),
-                                style = MaterialTheme.typography.labelSmall, color = if (key.enabled) SuccessColor else FailedColor)
+                            Text(key.masked, fontFamily = MonoFont, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            StatusBadge(
+                                if (key.enabled) tr("Aktif", "Active") else tr("Nonaktif", "Disabled"),
+                                container = if (key.enabled) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+                                content = if (key.enabled) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
+                            )
                         }
                         IconButton(onClick = { deleting = key }) { Icon(Icons.Filled.Delete, tr("Hapus", "Delete"), tint = MaterialTheme.colorScheme.error) }
-                        Switch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
+                        MiruSwitch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
                     }
                 }
             }
@@ -163,7 +165,7 @@ fun HomeScreen(vm: MainViewModel) {
             MiruCard("Primary Model") {
                 val primary = route.primary
                 if (primary == null) Text(tr("Belum dipilih.", "Not selected."))
-                else Text("● ${config.describe(primary)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                else Text("● ${config.describe(primary)}", fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Button(onClick = { openPicker(PickTarget.PRIMARY) }, enabled = usable.isNotEmpty()) { Text(tr("🔍 Pilih Model", "🔍 Choose Model")) }
                 if (usable.isEmpty()) Text(tr("Tambahkan API key dulu.", "Add an API key first."), style = MaterialTheme.typography.bodySmall)
             }
@@ -174,7 +176,7 @@ fun HomeScreen(vm: MainViewModel) {
                 if (route.fallbacks.isEmpty()) Text(tr("Belum ada model cadangan.", "No backup model yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 route.fallbacks.forEachIndexed { i, ref ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}. ${config.describe(ref)}", Modifier.weight(1f))
+                        Text("${i + 1}. ${config.describe(ref)}", Modifier.weight(1f), fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium)
                         IconButton(enabled = i > 0, onClick = { vm.moveFallback(i, -1) }) { Icon(Icons.Filled.KeyboardArrowUp, tr("Naikkan", "Move up")) }
                         IconButton(enabled = i < route.fallbacks.lastIndex, onClick = { vm.moveFallback(i, 1) }) { Icon(Icons.Filled.KeyboardArrowDown, tr("Turunkan", "Move down")) }
                         IconButton(onClick = { vm.removeFallback(ref) }) { Icon(Icons.Filled.Close, tr("Hapus", "Remove")) }
@@ -218,7 +220,7 @@ private fun EndpointCard(vm: MainViewModel, hasKey: Boolean) {
     LaunchedEffect(state.lang) { if (vm.app.proxyRunning.value) ProxyService.start(context) }
 
     MiruCard(tr("Endpoint kamu", "Your Endpoint")) {
-        Text(endpoint?.displayUrl ?: "…", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text(endpoint?.displayUrl ?: "…", fontFamily = MonoFont, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleLarge)
         Button(enabled = endpoint != null, modifier = Modifier.fillMaxWidth(), onClick = {
             copyText(context, endpoint!!.displayUrl); vm.message = tr("Endpoint disalin", "Endpoint copied")
         }) { Text("Copy Endpoint") }
@@ -227,7 +229,7 @@ private fun EndpointCard(vm: MainViewModel, hasKey: Boolean) {
         }) { Text(tr("Copy Token (isi sebagai API key)", "Copy Token (use as API key)")) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (running) tr("Proxy aktif", "Proxy is running") else tr("Start Proxy (mati)", "Start Proxy (off)"), Modifier.weight(1f))
-            Switch(checked = running, enabled = hasKey || running, onCheckedChange = { on ->
+            MiruSwitch(checked = running, enabled = hasKey || running, onCheckedChange = { on ->
                 if (!on) ProxyService.stop(context)
                 else if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else ProxyService.start(context)
@@ -284,23 +286,28 @@ private fun KeyDialog(existing: ApiKey?, onSave: (ApiKey) -> Unit, onDismiss: ()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) tr("Tambah API Key", "Add API Key") else tr("Ubah API Key", "Edit API Key")) },
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        title = { Text(if (existing == null) tr("Tambah API Key", "Add API Key") else tr("Ubah API Key", "Edit API Key"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Picker("Provider", provider.label, ProviderType.entries.map { it.label }) { label ->
                     provider = ProviderType.entries.first { it.label == label }
                 }
-                OutlinedTextField(
+                MiruTextField(
                     value = secret, onValueChange = { secret = it }, singleLine = true,
                     label = { Text(if (existing == null) "API Key" else tr("API Key (kosong = tetap)", "API Key (empty = keep)")) },
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont),
                     trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) tr("Sembunyi", "Hide") else tr("Lihat", "Show")) } },
                 )
-                OutlinedTextField(identifier, { identifier = it.take(40) }, label = { Text(tr("Identifier (opsional)", "Identifier (optional)")) }, singleLine = true)
-                OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text(tr("Base URL (opsional)", "Base URL (optional)")) }, singleLine = true,
+                MiruTextField(identifier, { identifier = it.take(40) }, label = { Text(tr("Identifier (opsional)", "Identifier (optional)")) }, singleLine = true)
+                MiruTextField(baseUrl, { baseUrl = it }, label = { Text(tr("Base URL (opsional)", "Base URL (optional)")) }, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont),
                     placeholder = { Text(provider.defaultBaseUrl.ifEmpty { "https://host/v1" }) })
-                OutlinedTextField(advanced, { advanced = it }, label = { Text(tr("Advanced Input JSON (opsional)", "Advanced Input JSON (optional)")) }, minLines = 2)
+                MiruTextField(advanced, { advanced = it }, label = { Text(tr("Advanced Input JSON (opsional)", "Advanced Input JSON (optional)")) }, minLines = 2,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont))
                 SwitchRow(tr("Aktif", "Active"), enabled) { enabled = it }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -325,7 +332,7 @@ private fun ModelSheet(
     var manual by remember { mutableStateOf("") }
     val shown = models.filter { (filter == null || it.pricing == filter) && (query.isBlank() || it.id.contains(query.trim(), true)) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,12 +348,22 @@ private fun ModelSheet(
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(tr("Semua", "All") to null, tr("Gratis", "Free") to Pricing.FREE, tr("Berbayar", "Paid") to Pricing.PAID).forEach { (label, value) ->
-                            FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(label) })
+                            FilterChip(
+                                selected = filter == value, onClick = { filter = value }, label = { Text(label) },
+                                shape = CircleShape,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            )
                         }
                     }
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(tr("Cari model", "Search model")) }, singleLine = true)
+                    MiruTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(tr("Cari model", "Search model")) }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(manual, { manual = it }, Modifier.weight(1f), label = { Text(tr("Atau ketik ID model", "Or type a model ID")) }, singleLine = true)
+                        MiruTextField(manual, { manual = it }, Modifier.weight(1f), label = { Text(tr("Atau ketik ID model", "Or type a model ID")) }, singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont))
                         TextButton(enabled = manual.isNotBlank(), onClick = {
                             val added = ModelInfo(manual.trim(), manual.trim(), Pricing.UNKNOWN)
                             vm.app.repo.update { it.copy(models = it.models + (key.id to (models.filterNot { m -> m.id == added.id } + added))) }
@@ -360,7 +377,7 @@ private fun ModelSheet(
                 val status = vm.availability[ref.id] ?: Availability.UNKNOWN
                 Column(Modifier.fillMaxWidth()) {
                     HorizontalDivider()
-                    Text(model.name, fontWeight = FontWeight.SemiBold)
+                    Text(model.name, fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     val price = when (model.pricing) { Pricing.FREE -> tr("Gratis", "Free"); Pricing.PAID -> tr("Berbayar", "Paid"); Pricing.UNKNOWN -> tr("Tidak diketahui", "Unknown") }
                     val health = when (status) { Availability.ONLINE -> "Online"; Availability.OFFLINE -> "Offline"; Availability.CHECKING -> tr("Memeriksa", "Checking"); Availability.UNKNOWN -> tr("Tidak diketahui", "Unknown") }
                     Text("${key.provider.label} · $price · $health",

@@ -18,8 +18,8 @@ import androidx.compose.ui.res.painterResource
 import com.ranarth.miruproxy.R
 import com.ranarth.miruproxy.tr
 
-private val Shelf = Color(0x599C86D9)
-private val Spines = listOf(Color(0x66B79CFF), Color(0x669DB8F2), Color(0x66F2A9C4), Color(0x667C5CDB), Color(0x66CBB8FF))
+private val Shelf = Color(0x599588AC)
+private val Spines = listOf(Color(0x66B9A5E8), Color(0x66D6C5F3), Color(0x66F5D8E8), Color(0x669A86C7), Color(0x66E9DDFF))
 
 /** Rak buku lembut di belakang ilustrasi, ukurannya mengikuti lebar layar. */
 private fun DrawScope.bookshelf(left: Float, width: Float) {
