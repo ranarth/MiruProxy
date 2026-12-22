@@ -1,0 +1,5 @@
+- Streaming token-per-token belum didukung: klien `stream: true` menerima satu potongan SSE.
+- Harga Free/Paid hanya tersedia untuk OpenRouter; provider lain tampil Unknown.
+- Proxy hanya untuk aplikasi di HP yang sama (127.0.0.1).
+- Log dan cache menyimpan teks yang diterjemahkan di penyimpanan privat aplikasi (tidak terenkripsi).
+- APK `-debugsigned` memakai debug key yang berbeda tiap build; hapus versi lama sebelum memasang yang baru.

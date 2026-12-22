@@ -1,0 +1,17 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.b64
+keystore.properties
+.env
+.env.*
+gemini-cache.json
+translations.json
+logs.jsonl
+*.tmp
