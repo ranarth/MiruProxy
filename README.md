@@ -1,73 +1,69 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/ic_launcher_art.png" width="120" alt="Ikon MiruProxy">
+<img src="app/src/main/res/drawable-nodpi/ic_launcher_art.png" width="120" alt="MiruProxy icon">
 
 # MiruProxy
 
-Proxy API key AI untuk Android, khusus penerjemahan light novel, web novel, dan manga.
+An AI API key proxy for Android, built for translating light novels, web novels, and manga.
 
-**[⬇ Download APK terbaru (v1.0.1)](https://github.com/ranarth/MiruProxy/releases/download/v1.0.1/MiruProxy-v1.0.1.apk)** · [Semua release](https://github.com/ranarth/MiruProxy/releases)
+**[Download the latest APK (v1.0.1)](https://github.com/ranarth/MiruProxy/releases/download/v1.0.1/MiruProxy-v1.0.1.apk)** · [All releases](https://github.com/ranarth/MiruProxy/releases)
+
+English · [Bahasa Indonesia](README.id.md)
 
 </div>
 
-## 📸 Tampilan
+## Screenshots
 
-<img src="docs/images/ui-showcase.png" alt="Tampilan MiruProxy: Home, API Playground, Activity Logs, dan Settings dalam tema Dark dan Light">
+<img src="docs/images/ui-showcase.png" alt="MiruProxy screens: Home, API Playground, Activity Logs, and Settings in Dark and Light themes">
 
-Tampilannya mengikuti design system **"Pastel Magical Library"** — palet lavender pastel, maskot pembaca dan kucing tidur, tema Light / Dark / System, dengan font Mulish, Commissioner, dan Source Code Pro yang dibundel di aplikasi.
+The interface follows the **"Pastel Magical Library"** design system: a pastel lavender palette, a reading mascot and a sleeping kitten, Light / Dark / System themes, and the Mulish, Commissioner, and Source Code Pro fonts bundled with the app.
 
-## ✨ Fitur
+## Features
 
-- **Banyak API key**: Gemini, OpenAI, DeepSeek, OpenRouter, Anthropic, atau server OpenAI-compatible/custom.
-- **Primary + fallback model** berurutan, timeout per model, cache, dan pemecahan chunk.
-- **Proxy lokal/LAN**: mode Lokal (`127.0.0.1`) atau LAN (IP Wi-Fi perangkat), berjalan sebagai foreground service — tidak perlu server terpisah.
-- **Automatic Port Selection**: kalau port pilihan sedang dipakai, aplikasi otomatis mencoba port fallback 8788–8799, lalu port bebas dari OS. Endpoint yang ditampilkan selalu port yang benar-benar aktif.
-- **API Playground**: uji terjemahan cepat langsung dari aplikasi, lengkap dengan Auto Detect bahasa sumber.
-- **Activity Logs** gaya terminal dengan filter berwarna: Success, Failed, Timeout, Cache, dan Fallback. RPM/RPD di log hanya counter lokal.
-- Antarmuka **Bahasa Indonesia dan Inggris**.
-- API key dienkripsi dengan Android Keystore; semua request proxy mewajibkan token.
+- **Multiple API keys**: Gemini, OpenAI, DeepSeek, OpenRouter, Anthropic, or any OpenAI-compatible/custom server.
+- **Primary + fallback models** in order, per-model timeout, cache, and chunk splitting.
+- **Local/LAN proxy**: Local mode (`127.0.0.1`) or LAN mode (the device's Wi-Fi IP), running as a foreground service, so no separate server is needed.
+- **Automatic Port Selection**: if the preferred port is taken, the app automatically tries the fallback range 8788-8799, then a free port from the OS. The displayed endpoint always shows the port that is actually active.
+- **API Playground**: test translations right inside the app, with source language Auto Detect.
+- **Activity Logs** in terminal style with color-coded filters: Success, Failed, Timeout, Cache, and Fallback. RPM/RPD in the logs are local counters only.
+- Interface in **English and Indonesian**.
+- API keys are encrypted with the Android Keystore; every proxy request requires a token.
 
-## 📱 Persyaratan
+## Requirements
 
-Android 8.0 (API 26) ke atas, orientasi portrait.
+Android 8.0 (API 26) or newer, portrait orientation.
 
-## 🚀 Instalasi
+## Installation
 
-1. Unduh APK dari halaman [Releases](https://github.com/ranarth/MiruProxy/releases).
-2. Izinkan "Install unknown apps" untuk aplikasi yang membuka file APK.
-3. Pasang, lalu buka MiruProxy.
+1. Download the APK from the [Releases](https://github.com/ranarth/MiruProxy/releases) page.
+2. Allow "Install unknown apps" for the app you open the APK with.
+3. Install it, then open MiruProxy.
 
-> Catatan: v1.0.0 ditandatangani debug key, sedangkan v1.0.1 ke atas release-signed. Kalau sebelumnya memasang v1.0.0, uninstall dulu sebelum memasang v1.0.1.
+> Note: v1.0.0 was signed with a debug key, while v1.0.1 and later are release-signed. If you installed v1.0.0 before, uninstall it first before installing v1.0.1.
 
-## ⚙️ Konfigurasi Provider
+## Provider Configuration
 
-1. Home → Add API Key → pilih provider, isi key.
-2. Models → Fetch → Set Primary, tambahkan fallback.
-3. Server lokal (mis. 9Router di Termux): provider Custom, Base URL `http://127.0.0.1:PORT/v1`.
-4. Advanced Input (opsional): `{"headers":{"HTTP-Referer":"..."},"body":{"temperature":0.3}}`.
+1. Home → Add API Key → pick a provider and enter the key.
+2. Models → Fetch → Set Primary, then add fallbacks.
+3. Local server (e.g. 9Router in Termux): use the Custom provider with Base URL `http://127.0.0.1:PORT/v1`.
+4. Advanced Input (optional): `{"headers":{"HTTP-Referer":"..."},"body":{"temperature":0.3}}`.
 
-## ▶️ Menjalankan
+## Usage
 
-1. Nyalakan Proxy di Home.
-2. Salin Endpoint dan Token dari Beranda ke aplikasi pembaca (token diisi sebagai API key).
-3. Bila proxy mati sendiri, set baterai aplikasi ke "Tanpa batasan".
+1. Turn on the Proxy on Home.
+2. Copy the Endpoint and Token from Home into your reading app (the token goes in as the API key).
+3. If the proxy stops on its own, set the app's battery usage to "Unrestricted".
 
-## 🔒 Keamanan
+## Security
 
-- Default hanya bind ke loopback. Mode LAN bind ke `0.0.0.0` memakai HTTP tanpa enkripsi: pakai hanya di Wi-Fi tepercaya.
-- Semua request proxy mewajibkan token.
-- HTTP tanpa TLS hanya diizinkan ke localhost.
-- Backup Android dimatikan; key tidak ditulis ke log.
+- Binds to loopback by default. LAN mode binds to `0.0.0.0` over unencrypted HTTP: only use it on trusted Wi-Fi.
+- Every proxy request requires the token.
+- Plain HTTP without TLS is only allowed to localhost.
+- Android backup is disabled; keys are never written to the logs.
 
-## 🛠️ Teknologi
+## Development
 
-Kotlin 2.0, Jetpack Compose, Material 3, Coroutines, DataStore, Gson, `HttpURLConnection`.
-Font dibundel di `res/font/` (lisensi OFL di `assets/licenses/`).
-`core/` adalah Kotlin murni (bisa dites di JVM), `app/` lapisan Android, `legacy/` proxy lama.
-
-## 🧪 Development
-
-Butuh JDK 17 dan Android SDK 35.
+Requires JDK 17 and Android SDK 35.
 
 ```bash
 ./gradlew :core:test
@@ -75,34 +71,21 @@ Butuh JDK 17 dan Android SDK 35.
 ./gradlew assembleRelease
 ```
 
-APK release: `app/build/outputs/apk/release/app-release.apk`.
+Release APK: `app/build/outputs/apk/release/app-release.apk`.
 
-## 📦 Release (GitHub Actions)
+## Release (GitHub Actions)
 
 ```bash
 git tag v1.0.1
 git push origin v1.0.1
 ```
 
-`versionName` mengikuti tag, `versionCode` mengikuti nomor run workflow.
-
-### Signing
-
-Buat keystore sekali, simpan cadangannya, jangan di-commit:
-
-```bash
-keytool -genkeypair -v -keystore miru.jks -alias miru -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 miru.jks > miru.b64
-```
-
-Di repo: Settings → Secrets and variables → Actions, tambahkan `SIGNING_KEYSTORE_BASE64` (isi `miru.b64`),
-`SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` (`miru`), `SIGNING_KEY_PASSWORD`.
-Tanpa secret ini APK ditandatangani debug key dan namanya berakhiran `-debugsigned`.
+`versionName` follows the tag, `versionCode` follows the workflow run number.
 
 ---
 
 <div align="center">
 
-Built by **Ranarth** 🌸
+Built by **Ranarth**
 
 </div>
