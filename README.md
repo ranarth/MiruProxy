@@ -61,26 +61,6 @@ Android 8.0 (API 26) or newer, portrait orientation.
 - Plain HTTP without TLS is only allowed to localhost.
 - Android backup is disabled; keys are never written to the logs.
 
-## Development
-
-Requires JDK 17 and Android SDK 35.
-
-```bash
-./gradlew :core:test
-./gradlew assembleDebug
-./gradlew assembleRelease
-```
-
-Release APK: `app/build/outputs/apk/release/app-release.apk`.
-
-## Release (GitHub Actions)
-
-```bash
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-`versionName` follows the tag, `versionCode` follows the workflow run number.
 
 ---
 

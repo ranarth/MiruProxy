@@ -61,26 +61,6 @@ Android 8.0 (API 26) ke atas, orientasi portrait.
 - HTTP tanpa TLS hanya diizinkan ke localhost.
 - Backup Android dimatikan; key tidak ditulis ke log.
 
-## Development
-
-Butuh JDK 17 dan Android SDK 35.
-
-```bash
-./gradlew :core:test
-./gradlew assembleDebug
-./gradlew assembleRelease
-```
-
-APK release: `app/build/outputs/apk/release/app-release.apk`.
-
-## Release (GitHub Actions)
-
-```bash
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-`versionName` mengikuti tag, `versionCode` mengikuti nomor run workflow.
 
 ---
 
