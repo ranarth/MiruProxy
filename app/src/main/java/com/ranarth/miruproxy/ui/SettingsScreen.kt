@@ -1,6 +1,19 @@
 package com.ranarth.miruproxy.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +38,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranarth.miruproxy.BuildConfig
+import com.ranarth.miruproxy.Lang
+import com.ranarth.miruproxy.R
 import com.ranarth.miruproxy.MainViewModel
 import com.ranarth.miruproxy.ProxyService
 import com.ranarth.miruproxy.ThemeMode
@@ -55,6 +70,25 @@ private fun NumberField(label: String, value: Int, range: IntRange, onValid: (In
 }
 
 @Composable
+private fun AccessOption(title: String, description: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) colors.secondaryContainer else colors.surface, RoundedCornerShape(16.dp))
+            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, RoundedCornerShape(16.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        RadioButton(selected = selected, onClick = null)
+    }
+}
+
+@Composable
 fun SettingsScreen(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val running by vm.app.proxyRunning.collectAsStateWithLifecycle()
@@ -70,7 +104,27 @@ fun SettingsScreen(vm: MainViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tr("Pengaturan ⚙️", "Settings ⚙️"), style = MaterialTheme.typography.headlineSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Pengaturan ⚙️", "Settings ⚙️"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(tr("Atur MiruProxy sesukamu.", "Customize your MiruProxy experience."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Image(painterResource(R.drawable.art_cat), contentDescription = null, modifier = Modifier.width(110.dp))
+        }
+        MiruCard(tr("Bahasa", "Language")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Lang.entries.forEach { lang ->
+                    val name = if (lang == Lang.ID) "Bahasa Indonesia" else "English"
+                    val pick = {
+                        vm.app.repo.update { it.copy(lang = lang) }
+                        if (running) ProxyService.start(context) // teks notifikasi ikut diganti
+                    }
+                    if (state.lang == lang) Button(onClick = pick, modifier = Modifier.weight(1f)) { Text(name) }
+                    else OutlinedButton(onClick = pick, modifier = Modifier.weight(1f)) { Text(name) }
+                }
+            }
+        }
         MiruCard(tr("Tampilan", "Appearance")) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
@@ -81,12 +135,10 @@ fun SettingsScreen(vm: MainViewModel) {
             }
         }
         MiruCard(tr("Endpoint & Port", "Endpoint & Port")) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = state.mode == BindMode.LOCAL, onClick = { applyServer(BindMode.LOCAL, state.port) },
-                    label = { Text(tr("Lokal (HP ini saja)", "Local (this device)")) })
-                FilterChip(selected = state.mode == BindMode.LAN, onClick = { applyServer(BindMode.LAN, state.port) },
-                    label = { Text("LAN (Wi-Fi)") })
-            }
+            AccessOption(tr("Hanya Lokal", "Local Only"), tr("Hanya bisa diakses dari HP ini.", "Accessible from this device only."),
+                state.mode == BindMode.LOCAL) { applyServer(BindMode.LOCAL, state.port) }
+            AccessOption(tr("Akses LAN", "LAN Access"), tr("Perangkat lain di Wi-Fi yang sama bisa memakai proxy.", "Other devices on your Wi-Fi can use the proxy."),
+                state.mode == BindMode.LAN) { applyServer(BindMode.LAN, state.port) }
             Text(endpoint?.displayUrl ?: "…", color = MaterialTheme.colorScheme.primary)
             EndpointWarnings(endpoint)
             NumberField("Port", state.port, 1024..65535) { n -> if (isValidPort(n)) applyServer(state.mode, n) }

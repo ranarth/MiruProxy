@@ -57,6 +57,7 @@ fun CurlScreen(vm: MainViewModel) {
             }
             MiruCard(tr("Informasi Request", "Request Information")) { LogDetails(log, includeBodies = true) }
         }
+        ReadingIllustration()
 
     }
 }

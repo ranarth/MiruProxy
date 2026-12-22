@@ -91,7 +91,7 @@ class UsageCounter(private val file: File?, private val now: () -> Long = System
     @Synchronized fun clear() { recent.clear(); daily.clear(); file?.delete() }
 }
 
-enum class LogFilter(val label: String) { ALL("All"), SUCCESS("Success"), FAILED("Failed"), TIMEOUT("Timeout"), FALLBACK("Fallback Used") }
+enum class LogFilter(val label: String) { ALL("All"), SUCCESS("Success"), FAILED("Failed"), TIMEOUT("Timeout"), CACHE("Cache"), FALLBACK("Fallback") }
 
 fun LogEntry.matches(filter: LogFilter, query: String, time: String): Boolean {
     val ok = when (filter) {
@@ -99,6 +99,7 @@ fun LogEntry.matches(filter: LogFilter, query: String, time: String): Boolean {
         LogFilter.SUCCESS -> outcome == Outcome.SUCCESS
         LogFilter.FAILED -> outcome == Outcome.FAILED
         LogFilter.TIMEOUT -> outcome == Outcome.TIMEOUT || attempts.any { it.outcome == "TO" }
+        LogFilter.CACHE -> cache == "HIT" || cache == "PARTIAL"
         LogFilter.FALLBACK -> fallbackUsed
     }
     val q = query.trim().lowercase()
