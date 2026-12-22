@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,12 +54,12 @@ fun copyText(context: Context, text: String) {
 }
 
 @Composable
-fun MiruCard(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun MiruCard(title: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -68,13 +71,13 @@ fun MiruCard(title: String? = null, modifier: Modifier = Modifier, content: @Com
 
 /** Pill status badge with a dot, per the design system's badge component. */
 @Composable
-fun StatusBadge(text: String, container: Color, content: Color, modifier: Modifier = Modifier) {
+fun StatusBadge(text: String, container: Color, content: Color, modifier: Modifier = Modifier, showDot: Boolean = true) {
     Row(
         modifier.background(container, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(8.dp).background(content, CircleShape))
+        if (showDot) Box(Modifier.size(8.dp).background(content, CircleShape))
         Text(text, style = MaterialTheme.typography.labelMedium, color = content)
     }
 }
@@ -105,6 +108,9 @@ fun MiruTextField(
     label: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape? = null,
     isError: Boolean = false,
     singleLine: Boolean = false,
     minLines: Int = 1,
@@ -121,6 +127,8 @@ fun MiruTextField(
         label = label,
         placeholder = placeholder,
         trailingIcon = trailingIcon,
+        leadingIcon = leadingIcon,
+        enabled = enabled,
         isError = isError,
         singleLine = singleLine,
         minLines = minLines,
@@ -128,7 +136,7 @@ fun MiruTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         textStyle = textStyle,
-        shape = MaterialTheme.shapes.small,
+        shape = shape ?: MaterialTheme.shapes.small,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainerLowest,
             unfocusedContainerColor = colors.surfaceContainerLowest,
@@ -143,11 +151,12 @@ fun MiruTextField(
 }
 
 @Composable
-fun Picker(label: String, value: String, options: List<String>, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+fun Picker(label: String, value: String, options: List<String>, modifier: Modifier = Modifier, showLabel: Boolean = true, enabled: Boolean = true, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(
             onClick = { open = true },
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
             shape = CircleShape,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -156,7 +165,7 @@ fun Picker(label: String, value: String, options: List<String>, modifier: Modifi
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
         ) {
-            Text("$label: $value", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text(if (showLabel) "$label: $value" else value, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1)
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -184,4 +193,62 @@ fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () ->
         confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Batal", "Cancel")) } },
     )
+}
+
+/** Mockup-style section heading that sits outside its card, with an optional trailing action/badge. */
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        trailing?.invoke()
+    }
+}
+
+/** Pill segmented control (Proxy Mode, Language): selected segment is primary-filled. */
+@Composable
+fun SegmentedPill(options: List<String>, selectedIndex: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().background(colors.surfaceContainer, CircleShape).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                Modifier.weight(1f).height(40.dp)
+                    .background(if (selected) colors.primary else Color.Transparent, CircleShape)
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Small circular tinted icon button (edit/delete/close actions in the mockups). */
+@Composable
+fun CircleIconButton(
+    contentDescription: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(40.dp).background(container, CircleShape),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides content,
+        ) { icon() }
+    }
 }
