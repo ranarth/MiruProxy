@@ -12,7 +12,7 @@ Proxy API key AI untuk Android, khusus penerjemahan light novel, web novel, dan 
 
 ## Technology Stack
 Kotlin 2.0, Jetpack Compose, Material 3, Coroutines, DataStore, Gson, `HttpURLConnection`.
-Tampilan mengikuti design system "Pastel Magical Library": font Mulish, Commissioner, dan Source Code Pro dimuat sebagai downloadable Google Fonts lewat Google Play services (tanpa Play services/internet, teks memakai font sistem).
+Tampilan mengikuti design system "Pastel Magical Library": font Mulish, Commissioner, dan Source Code Pro dibundel di `res/font/` (lisensi OFL di `assets/licenses/`).
 `core/` adalah Kotlin murni (bisa dites di JVM), `app/` lapisan Android, `legacy/` proxy lama.
 Server proxy berjalan di dalam aplikasi sebagai foreground service; tidak perlu server terpisah.
 
