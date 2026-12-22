@@ -24,7 +24,7 @@ private class Slot(val number: Int, val bytes: Int) {
  * Menyusun log terstruktur menjadi stream bergaya pretty-log.mjs.
  * Baris RPM/RPD adalah counter lokal/telemetri sesi, bukan kuota resmi realtime dari server.
  */
-fun buildTerminal(entries: List<LogEntry>, now: Long, english: Boolean, errorsOnly: Boolean = false): List<TermLine> {
+fun buildTerminal(entries: List<LogEntry>, now: Long, english: Boolean): List<TermLine> {
     fun t(id: String, en: String) = if (english) en else id
     val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
     fun time(ms: Long) = clock.format(Date(ms))
@@ -150,11 +150,7 @@ fun buildTerminal(entries: List<LogEntry>, now: Long, english: Boolean, errorsOn
             }
             lines += TermLine("====[DONE]====", LineKind.HEADER)
         }
-        if (!errorsOnly) result += lines
-        else {
-            val errors = lines.filter { it.kind == LineKind.ERROR || it.kind == LineKind.WARN }
-            if (errors.isNotEmpty()) result += listOf(lines.first()) + errors
-        }
+        result += lines
     }
     return result
 }

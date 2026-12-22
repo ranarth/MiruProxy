@@ -4,7 +4,15 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
@@ -53,7 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranarth.miruproxy.Availability
-import com.ranarth.miruproxy.Lang
+import com.ranarth.miruproxy.R
 import com.ranarth.miruproxy.localize
 import com.ranarth.miruproxy.tr
 import com.ranarth.miruproxy.MainViewModel
@@ -114,35 +121,40 @@ fun HomeScreen(vm: MainViewModel) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    Lang.entries.forEach { lang ->
-                        FilterChip(selected = state.lang == lang, onClick = { vm.app.repo.update { it.copy(lang = lang) } }, label = { Text(lang.name) })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(72.dp))
+                    Column {
+                        Text("MiruProxy", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(tr("Proxy API AI untuk terjemahan light novel ✨", "AI API Proxy for Light Novel Translation ✨"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("📖 MiruProxy", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(tr("Teman membaca yang nyaman ✨", "Your cozy reading companion ✨"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ReadingIllustration()
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("API Keys", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { adding = true }) { Text(tr("+ Tambah API Key", "+ Add API Key")) }
-            }
-        }
-        if (config.keys.isEmpty()) item { Text(tr("Belum ada API key. Mulai dari sini.", "No API key yet. Start here.")) }
-        items(config.keys, key = { it.id }) { key ->
             MiruCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(key.identifier, fontWeight = FontWeight.SemiBold)
-                        Text("${key.provider.label} · ${key.masked}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (key.enabled) tr("● Aktif", "● Active") else tr("○ Nonaktif", "○ Disabled"),
-                            color = if (key.enabled) SuccessColor else FailedColor)
+                    Text("🔑 API Keys", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    FilledTonalButton(onClick = { adding = true }) { Text(tr("+ Tambah", "+ Add")) }
+                }
+                if (config.keys.isEmpty()) Text(tr("Belum ada API key. Mulai dari sini.", "No API key yet. Start here."))
+                config.keys.forEach { key ->
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().clickable { editing = key }, verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(key.provider.label.take(1), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(key.identifier, fontWeight = FontWeight.SemiBold)
+                            Text(key.masked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (key.enabled) tr("● Aktif", "● Active") else tr("○ Nonaktif", "○ Disabled"),
+                                style = MaterialTheme.typography.labelSmall, color = if (key.enabled) SuccessColor else FailedColor)
+                        }
+                        IconButton(onClick = { deleting = key }) { Icon(Icons.Filled.Delete, tr("Hapus", "Delete"), tint = MaterialTheme.colorScheme.error) }
+                        Switch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
                     }
-                    IconButton(onClick = { editing = key }) { Icon(Icons.Filled.Edit, tr("Ubah", "Edit")) }
-                    IconButton(onClick = { deleting = key }) { Icon(Icons.Filled.Delete, tr("Hapus", "Delete"), tint = MaterialTheme.colorScheme.error) }
-                    Switch(checked = key.enabled, onCheckedChange = { vm.saveKey(key.copy(enabled = it)) })
                 }
             }
         }

@@ -4,11 +4,19 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import com.ranarth.miruproxy.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,9 +77,6 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-private val TerminalBackground = Color(0xFF15111F)
-private val TerminalText = Color(0xFFE4DEF5)
-
 private fun formatTime(ms: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(ms))
 
 fun statusColor(log: LogEntry): Color = when {
@@ -128,27 +133,55 @@ fun LogDetails(log: LogEntry, includeBodies: Boolean) {
     }
 }
 
-private fun colored(line: TermLine) = buildAnnotatedString {
+private fun colored(line: TermLine, dark: Boolean) = buildAnnotatedString {
     append(line.text)
-    val color = when {
-        line.badge == "429" -> Color(0xFFFF7B72)
-        line.badge == "503" || line.badge == "TO" -> Color(0xFFFFA657)
-        line.kind == LineKind.OK -> Color(0xFF7EE2A0)
-        line.kind == LineKind.CACHE -> Color(0xFF79C8FF)
-        line.kind == LineKind.WARN -> Color(0xFFF2CC60)
-        line.kind == LineKind.ERROR -> Color(0xFFFF7B72)
-        line.kind == LineKind.HEADER -> Color(0xFFB9A2FF)
-        else -> TerminalText
+    fun mark(from: Int, length: Int, style: SpanStyle) {
+        if (from >= 0) addStyle(style, from, from + length)
     }
-    val at = if (line.badge.isEmpty()) 0 else line.text.indexOf(line.badge)
-    val end = if (line.badge.isEmpty()) line.text.length else at + line.badge.length
-    if (at >= 0) addStyle(SpanStyle(color = color, fontWeight = if (line.badge.isEmpty()) null else FontWeight.Bold), at, end)
+    val accent = if (dark) Color(0xFFB9A2FF) else Color(0xFF5B3DB8)
+    val color = when {
+        line.badge == "429" -> Color(0xFFD64550)
+        line.badge == "503" || line.badge == "TO" -> Color(0xFFC9670F)
+        line.kind == LineKind.OK -> Color(0xFF2E9E68)
+        line.kind == LineKind.CACHE -> Color(0xFF2F7FC4)
+        line.kind == LineKind.WARN -> Color(0xFFB07C0A)
+        line.kind == LineKind.ERROR -> Color(0xFFD64550)
+        else -> accent
+    }
+    Regex("#\\d+\\(\\d+\\)").find(line.text)?.let { mark(it.range.first, it.value.length, SpanStyle(color = accent, fontWeight = FontWeight.Bold)) }
+    when {
+        line.kind == LineKind.HEADER -> mark(0, line.text.length, SpanStyle(color = accent, fontWeight = FontWeight.Bold))
+        line.badge == "Success" || line.badge == "Failed" || line.badge == "Cache" ->
+            mark(line.text.indexOf(line.badge), line.badge.length, SpanStyle(color = color, fontWeight = FontWeight.Bold))
+        line.badge.isNotEmpty() ->
+            mark(line.text.indexOf(" ${line.badge}") + 1, line.badge.length, SpanStyle(color = Color.White, background = color, fontWeight = FontWeight.Bold))
+        line.kind != LineKind.PLAIN -> mark(0, line.text.length, SpanStyle(color = color))
+    }
+}
+
+private val LogFilter.dot: Color
+    get() = when (this) {
+        LogFilter.ALL -> Color(0xFF7C5CDB)
+        LogFilter.SUCCESS -> SuccessColor
+        LogFilter.FAILED -> FailedColor
+        LogFilter.TIMEOUT -> TimeoutColor
+        LogFilter.CACHE -> Color(0xFF4F9BE0)
+        LogFilter.FALLBACK -> FallbackColor
+    }
+
+private fun filterName(filter: LogFilter) = when (filter) {
+    LogFilter.ALL -> tr("Semua", "All")
+    LogFilter.SUCCESS -> tr("Sukses", "Success")
+    LogFilter.FAILED -> tr("Gagal", "Failed")
+    LogFilter.TIMEOUT -> "Timeout"
+    LogFilter.CACHE -> "Cache"
+    LogFilter.FALLBACK -> "Fallback"
 }
 
 @Composable
 fun LogsScreen(vm: MainViewModel) {
     val logs by vm.logs.collectAsStateWithLifecycle()
-    var errorsOnly by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<LogEntry?>(null) }
     var confirm by remember { mutableStateOf(false) }
@@ -158,10 +191,13 @@ fun LogsScreen(vm: MainViewModel) {
         while (true) { value = System.currentTimeMillis(); delay(1_000) }
     }
     val lines = buildTerminal(
-        logs.filter { it.matches(LogFilter.ALL, query, formatTime(it.timestamp)) },
-        now, I18n.lang == Lang.EN, errorsOnly,
+        logs.filter { it.matches(filter, query, formatTime(it.timestamp)) },
+        now, I18n.lang == Lang.EN,
     )
     val list = rememberLazyListState()
+    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+    val panel = if (dark) Color(0xFF15111F) else Color(0xFFF0EBFF)
+    val ink = if (dark) Color(0xFFE4DEF5) else Color(0xFF29224A)
     // Seperti terminal: ikuti baris terbaru.
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.lastIndex) }
 
@@ -169,28 +205,38 @@ fun LogsScreen(vm: MainViewModel) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
                 label = { Text(tr("Cari provider, model, atau waktu", "Search provider, model, or time")) }, singleLine = true)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text(tr("Semua", "All")) })
-                FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text(tr("Error saja", "Errors Only")) })
-                OutlinedButton(enabled = lines.isNotEmpty(), onClick = {
-                    copyText(context, lines.joinToString("\n") { it.text }); vm.message = tr("Log disalin", "Log copied")
-                }) { Text(tr("Salin log", "Copy raw log")) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LogFilter.entries.forEach { f ->
+                    FilterChip(
+                        selected = filter == f, onClick = { filter = f }, label = { Text(filterName(f)) },
+                        leadingIcon = { Box(Modifier.size(10.dp).background(f.dot, CircleShape)) },
+                        shape = CircleShape,
+                    )
+                }
             }
+            OutlinedButton(enabled = lines.isNotEmpty(), onClick = {
+                copyText(context, lines.joinToString("\n") { it.text }); vm.message = tr("Log disalin", "Log copied")
+            }) { Text(tr("Salin log", "Copy raw log")) }
+            Box(Modifier.weight(1f).fillMaxWidth().background(panel, RoundedCornerShape(18.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))) {
+            Image(painterResource(R.drawable.art_reading), contentDescription = null,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(.6f), alpha = .35f, contentScale = ContentScale.FillWidth)
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().background(TerminalBackground, RoundedCornerShape(14.dp)),
+                Modifier.fillMaxSize(),
                 state = list,
                 contentPadding = PaddingValues(10.dp, 10.dp, 10.dp, 88.dp),
             ) {
                 if (lines.isEmpty()) item {
-                    Text(tr("Belum ada log ✨", "No logs yet ✨"), color = TerminalText, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    Text(tr("Belum ada log ✨", "No logs yet ✨"), color = ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
                 items(lines) { line ->
                     Text(
-                        colored(line),
+                        colored(line, dark),
                         Modifier.fillMaxWidth().clickable(enabled = line.entryId != null) { selected = logs.firstOrNull { it.id == line.entryId } },
-                        color = TerminalText, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp,
+                        color = ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                 }
+            }
             }
         }
         AnimatedVisibility(logs.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(24.dp), enter = scaleIn(), exit = scaleOut()) {

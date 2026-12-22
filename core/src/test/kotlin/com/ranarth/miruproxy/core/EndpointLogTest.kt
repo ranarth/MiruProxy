@@ -40,12 +40,13 @@ class EndpointLogTest {
         assertEquals(1, text.split("kirim").size - 1)
     }
 
-    @Test fun terminalStaysOpenWhileBusyAndFiltersErrors() {
+    @Test fun terminalStaysOpenWhileBusy() {
         assertFalse(buildTerminal(listOf(retried), 4200, english = true).any { "[STATUS]" in it.text })
-        val errors = buildTerminal(listOf(retried, failed), 60_000, english = true, errorsOnly = true)
-        assertTrue(errors.any { "failed 1x" in it.text })
-        assertFalse(errors.any { "Success" in it.text })
-        assertTrue(buildTerminal(listOf(retried), 60_000, english = true, errorsOnly = true).isEmpty())
+    }
+
+    @Test fun logFilters() {
+        fun count(f: LogFilter) = listOf(failed, retried, retried.copy(cache = "HIT", fallbackUsed = true)).count { it.matches(f, "", "") }
+        assertEquals(listOf(3, 2, 1, 0, 1, 1), LogFilter.entries.map(::count))
     }
 
     @Test fun usageCounterRollsOverMinuteAndDay() {

@@ -17,13 +17,14 @@ private data class ChunkResult(
     val status: Int,
     val body: String,
     val ref: ModelRef? = null,
-    val items: List<JsonElement>? = null,
+    /** Isi JSON yang sudah dibersihkan, dipakai untuk menggabungkan chunk. */
+    val data: JsonElement? = null,
     val cache: String = "OFF",
     val attempts: List<Attempt> = emptyList(),
     val timedOut: Boolean = false,
 )
 
-private data class Inspection(val usable: Boolean, val items: List<JsonElement>?, val info: String)
+private data class Inspection(val usable: Boolean, val data: JsonElement?, val info: String, val body: String)
 
 /** Request handler + fallback manager, diadaptasi dari gemini-proxy.mjs. */
 class RequestEngine(
@@ -135,7 +136,7 @@ class RequestEngine(
         val key = cacheKey(cfg, payload)
         cache.get(key, cfg.route.cacheTtlHours)?.let { e ->
             val ref = cfg.route.chain().firstOrNull { it.id == e.model }
-            return ChunkResult(true, 200, e.body, ref, inspect(e.body, ids, wantsJson(payload)).items, "HIT",
+            return ChunkResult(true, 200, e.body, ref, inspect(e.body, ids, wantsJson(payload)).data, "HIT",
                 listOf(Attempt(model = ref?.model ?: "", outcome = "CACHE", status = 200, chunk = chunk, at = now()).also(report)))
         }
         // Request yang bisa dibatalkan tidak dibagi, agar pembatalan tidak menimpa klien lain.
@@ -159,8 +160,8 @@ class RequestEngine(
 
     private fun runAndStore(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, key: String, report: (Attempt) -> Unit): ChunkResult {
         val r = runChain(cfg, payload, ids, chunk, cancel, report)
-        if (r.ok && r.ref != null) cache.put(key, CacheEntry(body = r.body, model = r.ref.id))
-        return r.copy(cache = "MISS")
+        if (r.ok && r.ref != null) cache.put(key, CacheEntry(body = r.body, model = r.ref.id, provider = cfg.key(r.ref.keyId)?.provider?.name ?: ""))
+        return r.copy(cache = if (cfg.route.cacheEnabled) "MISS" else "OFF")
     }
 
     private fun runChain(cfg: AppConfig, payload: JsonObject, ids: List<String>, chunk: String, cancel: CancelToken?, report: (Attempt) -> Unit): ChunkResult {
@@ -208,7 +209,7 @@ class RequestEngine(
                     val check = inspect(body, ids, wantsJson(payload))
                     if (check.usable) {
                         note("OK", up.status, ms, check.info)
-                        return ChunkResult(true, 200, body, ref, check.items, attempts = attempts)
+                        return ChunkResult(true, 200, check.body, ref, check.data, attempts = attempts)
                     }
                     note("BAD OUTPUT", up.status, ms, check.info)
                     cooldownUntil[ref.id] = now() + 3000
@@ -245,55 +246,111 @@ class RequestEngine(
         runCatching { payload.getAsJsonObject("response_format")?.get("type")?.asString == "json_object" }.getOrDefault(false)
 
     private fun inspect(body: String, expected: List<String>, wantsJson: Boolean): Inspection = runCatching {
-        val choice = JsonParser.parseString(body).asJsonObject.getAsJsonArray("choices")[0].asJsonObject
-        val content = choice.getAsJsonObject("message").get("content")?.takeIf { !it.isJsonNull }?.asString
+        val root = JsonParser.parseString(body).asJsonObject
+        val choice = root.getAsJsonArray("choices")[0].asJsonObject
+        val message = choice.getAsJsonObject("message")
+        val content = message.get("content")?.takeIf { !it.isJsonNull }?.asString
         val finish = choice.get("finish_reason")?.takeIf { !it.isJsonNull }?.asString ?: ""
-        if (content.isNullOrBlank()) return Inspection(false, null, "EMPTY-CONTENT (finish=$finish)")
-        if (!wantsJson) return Inspection(finish == "stop", null, "finish=$finish")
-        val parsed = runCatching { JsonParser.parseString(content).asJsonObject }.getOrNull()
-            ?: return Inspection(false, null, "BAD-JSON (finish=$finish)")
-        val list = parsed.get("translations")?.takeIf { it.isJsonArray }?.asJsonArray
-            ?: return Inspection(finish == "stop" && expected.isEmpty(), null, "json finish=$finish")
+        fun result(usable: Boolean, data: JsonElement?, info: String): Inspection {
+            // Klien harus menerima JSON bersih, bukan teks ber-code-fence.
+            if (usable && data != null) message.addProperty("content", data.toString())
+            return Inspection(usable, data, info, if (usable && data != null) root.toString() else body)
+        }
+        if (content.isNullOrBlank()) return result(false, null, "EMPTY-CONTENT (finish=$finish)")
+        // Request yang dipecah butuh JSON untuk digabung, walau tanpa response_format.
+        if (!wantsJson && expected.isEmpty()) return result(finish == "stop", null, "finish=$finish")
+        var json = extractJson(content)?.json ?: return result(false, null, "BAD-JSON (finish=$finish)")
+
+        fun idOf(e: JsonElement) = runCatching { e.asJsonObject.get("id").asString }.getOrNull()
         fun text(e: JsonElement) = runCatching { e.asJsonObject.get("text").asString }.getOrDefault("")
+        if (json.isJsonArray && json.asJsonArray.size() > 0 && json.asJsonArray.all { idOf(it) != null && it.asJsonObject.has("text") }) {
+            json = JsonObject().apply { add("translations", json) }
+        }
+        val obj = json.takeIf { it.isJsonObject }?.asJsonObject
+        val list = obj?.get("translations")?.takeIf { it.isJsonArray }?.asJsonArray
+
+        if (list == null) {
+            // Bentuk lain (mis. {"0":"..","1":".."}) diterima seperti proxy lama, kecuali terjemahannya tidak lengkap.
+            val present = obj?.let { o -> expected.count { o.has(it) } } ?: 0
+            val complete = present == 0 || present == expected.size
+            return result(finish == "stop" && complete, json, "json keys=${obj?.size() ?: 0} finish=$finish")
+        }
         if (expected.isEmpty()) {
             val empty = list.count { text(it).isBlank() }
-            return Inspection(finish == "stop" && empty == 0, list.toList(), "out=${list.size()} empty=$empty finish=$finish")
+            return result(finish == "stop" && empty == 0, obj, "out=${list.size()} empty=$empty finish=$finish")
         }
-        val byId = list.filter { it.isJsonObject && it.asJsonObject.has("id") }.associateBy { it.asJsonObject.get("id").asString }
+        val byId = HashMap<String, JsonElement>()
+        list.forEach { item -> idOf(item)?.let { byId.putIfAbsent(it, item) } }
         val ordered = expected.mapNotNull { byId[it] }
         val missing = expected.size - ordered.size
         val empty = ordered.count { text(it).isBlank() }
-        Inspection(finish == "stop" && missing == 0 && empty == 0, ordered, "in=${expected.size} out=${list.size()} missing=$missing empty=$empty finish=$finish")
-    }.getOrElse { Inspection(false, null, "BAD-ENVELOPE") }
+        val cleaned = JsonObject().apply { add("translations", JsonArray().apply { ordered.forEach { add(it) } }) }
+        result(finish == "stop" && missing == 0 && empty == 0, cleaned,
+            "in=${expected.size} out=${list.size()} missing=$missing empty=$empty finish=$finish")
+    }.getOrElse { Inspection(false, null, "BAD-ENVELOPE", body) }
 
-    /** Memecah array JSON ber-id yang panjang menjadi beberapa chunk seimbang (dari proxy lama). */
+    /**
+     * Memecah pekerjaan panjang menjadi chunk seimbang. Mengenali array ber-id, objek yang
+     * membungkus satu array ber-id, dan peta {"0":"..",..}; teks di sekitarnya dipertahankan.
+     */
     private fun split(payload: JsonObject, chunkMax: Int): List<Pair<JsonObject, List<String>>>? = runCatching {
         val messages = payload.getAsJsonArray("messages")
         val index = (messages.size() - 1 downTo 0).first { messages[it].asJsonObject.get("role").asString == "user" }
         val content = messages[index].asJsonObject.get("content")
         if (!content.asJsonPrimitive.isString) return null
-        val items = JsonParser.parseString(content.asString).asJsonArray.toList()
+        val text = content.asString
+        val found = extractJson(text) ?: return null
+        fun hasIds(a: JsonArray) = a.size() > 0 && a.all { it.isJsonObject && it.asJsonObject.get("id")?.isJsonPrimitive == true }
+
+        val ids: List<String>
+        val build: (IntRange) -> JsonElement
+        val obj = found.json.takeIf { it.isJsonObject }?.asJsonObject
+        val wrapped = obj?.entrySet()?.filter { it.value.isJsonArray }?.singleOrNull()?.takeIf { hasIds(it.value.asJsonArray) }
+        val array = found.json.takeIf { it.isJsonArray }?.asJsonArray?.takeIf(::hasIds) ?: wrapped?.value?.asJsonArray
+        if (array != null) {
+            ids = array.map { it.asJsonObject.get("id").asString }
+            build = { range ->
+                val slice = JsonArray().apply { range.forEach { add(array[it]) } }
+                if (wrapped == null) slice else obj!!.deepCopy().apply { add(wrapped.key, slice) }
+            }
+        } else if (obj != null && obj.entrySet().all { (k, v) -> k.all(Char::isDigit) && v.isJsonPrimitive }) {
+            ids = obj.keySet().toList()
+            build = { range -> JsonObject().apply { range.forEach { add(ids[it], obj.get(ids[it])) } } }
+        } else return null
+
         val max = chunkMax.coerceAtLeast(4)
-        if (items.size <= max || !items.all { it.isJsonObject && it.asJsonObject.get("id")?.isJsonPrimitive == true }) return null
-        val parts = (items.size + max - 1) / max
+        if (ids.size <= max) return null
+        val parts = (ids.size + max - 1) / max
         var offset = 0
         (0 until parts).map { i ->
-            val size = items.size / parts + if (i < items.size % parts) 1 else 0
-            val slice = items.subList(offset, offset + size)
+            val size = ids.size / parts + if (i < ids.size % parts) 1 else 0
+            val range = offset until offset + size
             offset += size
             val sub = payload.deepCopy()
-            val arr = JsonArray().apply { slice.forEach { add(it) } }
-            sub.getAsJsonArray("messages")[index].asJsonObject.addProperty("content", arr.toString())
-            sub to slice.map { it.asJsonObject.get("id").asString }
+            sub.getAsJsonArray("messages")[index].asJsonObject
+                .addProperty("content", text.substring(0, found.start) + build(range) + text.substring(found.end))
+            sub to range.map { ids[it] }
         }
     }.getOrNull()
 
     private fun merge(results: List<ChunkResult>, payload: JsonObject): String {
-        val items = JsonArray().apply { results.forEach { r -> r.items?.forEach { add(it) } } }
-        val content = JsonObject().apply { add("translations", items) }.toString()
+        val data = results.mapNotNull { it.data }
+        val merged: JsonElement = if (data.all { it.isJsonArray }) {
+            JsonArray().apply { data.forEach { addAll(it.asJsonArray) } }
+        } else {
+            // Array "translations" disambung; kunci lain (peta id) digabung.
+            JsonObject().also { out ->
+                data.filter { it.isJsonObject }.forEach { part ->
+                    part.asJsonObject.entrySet().forEach { (k, v) ->
+                        val old = out.get(k)
+                        if (old != null && old.isJsonArray && v.isJsonArray) old.asJsonArray.addAll(v.asJsonArray) else out.add(k, v.deepCopy())
+                    }
+                }
+            }
+        }
         val usages = results.mapNotNull { usageOf(it.body) }
         val model = payload.get("model")?.asString ?: results.first().ref?.model ?: ""
-        return chatEnvelope("chatcmpl-${UUID.randomUUID()}", model, content, "stop", usages.sumOf { it.first }, usages.sumOf { it.second }).toString()
+        return chatEnvelope("chatcmpl-${UUID.randomUUID()}", model, merged.toString(), "stop", usages.sumOf { it.first }, usages.sumOf { it.second }).toString()
     }
 
     private fun usageOf(body: String): Pair<Int, Int>? = runCatching {
