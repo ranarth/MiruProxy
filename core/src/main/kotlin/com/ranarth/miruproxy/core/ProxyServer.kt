@@ -1,0 +1,152 @@
+package com.ranarth.miruproxy.core
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+private const val MAX_BODY = 4 * 1024 * 1024
+private const val MAX_HEADER_LINE = 16 * 1024
+
+/**
+ * HTTP server kecil yang hanya mendengarkan di loopback. Aplikasi lain di HP yang sama
+ * memakai http://127.0.0.1:<port>/v1 dengan token lokal sebagai "API key".
+ * Request tetap diproses walau klien putus, sehingga retry kena cache (perilaku proxy lama).
+ */
+class ProxyServer(private val engine: RequestEngine, private val config: () -> AppConfig, private val token: () -> String) {
+    private var server: ServerSocket? = null
+    private var pool: ThreadPoolExecutor? = null
+
+    val port: Int get() = server?.localPort ?: -1
+
+    @Synchronized fun start(port: Int): Int {
+        stop()
+        val socket = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+        val workers = ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, LinkedBlockingQueue(32)).apply { allowCoreThreadTimeOut(true) }
+        server = socket
+        pool = workers
+        thread(name = "miru-accept", isDaemon = true) {
+            while (!socket.isClosed) {
+                val client = runCatching { socket.accept() }.getOrNull() ?: continue
+                runCatching { workers.execute { handle(client) } }.onFailure { client.close() }
+            }
+        }
+        return socket.localPort
+    }
+
+    @Synchronized fun stop() {
+        runCatching { server?.close() }
+        pool?.shutdown()
+        server = null
+        pool = null
+    }
+
+    private fun readLine(input: InputStream): String? {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (out.size() == 0) null else out.toString("ISO-8859-1")
+            if (b == '\n'.code) return out.toString("ISO-8859-1").trimEnd('\r')
+            require(out.size() < MAX_HEADER_LINE) { "Header terlalu panjang" }
+            out.write(b)
+        }
+    }
+
+    private fun readExactly(input: InputStream, size: Int): ByteArray {
+        val data = ByteArray(size)
+        var read = 0
+        while (read < size) {
+            val n = input.read(data, read, size - read)
+            require(n >= 0) { "Body terpotong" }
+            read += n
+        }
+        return data
+    }
+
+    private fun readBody(input: InputStream, headers: Map<String, String>): String {
+        if (headers["transfer-encoding"]?.lowercase() == "chunked") {
+            val body = ByteArrayOutputStream()
+            while (true) {
+                val size = readLine(input)!!.substringBefore(';').trim().toInt(16)
+                if (size == 0) break
+                require(size in 1..MAX_BODY - body.size()) { "Body terlalu besar" }
+                body.write(readExactly(input, size))
+                readLine(input)
+            }
+            return body.toString("UTF-8")
+        }
+        val length = headers["content-length"]?.toInt() ?: 0
+        require(length in 0..MAX_BODY) { "Body terlalu besar" }
+        return readExactly(input, length).toString(Charsets.UTF_8)
+    }
+
+    private fun handle(client: Socket) {
+        client.use { socket ->
+            runCatching {
+                socket.soTimeout = 15_000
+                val input = BufferedInputStream(socket.getInputStream())
+                val requestLine = readLine(input)?.split(' ') ?: return
+                val method = requestLine[0]
+                val path = requestLine.getOrElse(1) { "/" }.substringBefore('?').replace(Regex("/+"), "/").trimEnd('/').ifEmpty { "/" }
+                val headers = HashMap<String, String>()
+                while (true) {
+                    val line = readLine(input) ?: break
+                    if (line.isEmpty()) break
+                    require(headers.size < 100)
+                    headers[line.substringBefore(':').trim().lowercase()] = line.substringAfter(':', "").trim()
+                }
+
+                fun reply(status: Int, body: String, type: String = "application/json; charset=utf-8") {
+                    val bytes = body.toByteArray()
+                    val out = socket.getOutputStream()
+                    out.write(("HTTP/1.1 $status ${if (status < 400) "OK" else "Error"}\r\nContent-Type: $type\r\n" +
+                        "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                    out.write(bytes)
+                    out.flush()
+                }
+
+                if (method == "GET" && (path == "/" || path == "/health")) return reply(200, "{\"ok\":true}")
+                val expected = "Bearer ${token()}".toByteArray()
+                if (!MessageDigest.isEqual(expected, (headers["authorization"] ?: "").toByteArray())) {
+                    return reply(401, errorJson("Token MiruProxy salah atau kosong"))
+                }
+                if (method == "GET" && (path == "/v1/models" || path == "/models")) {
+                    val models = (listOf("miruproxy") + config().route.chain().map { it.model }).distinct()
+                    val data = JsonArray().apply { models.forEach { id -> add(JsonObject().apply { addProperty("id", id); addProperty("object", "model") }) } }
+                    return reply(200, JsonObject().apply { addProperty("object", "list"); add("data", data) }.toString())
+                }
+                if (method == "POST" && (path == "/v1/chat/completions" || path == "/chat/completions")) {
+                    if (headers["expect"]?.lowercase() == "100-continue") socket.getOutputStream().write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray())
+                    val payload = runCatching {
+                        JsonParser.parseString(readBody(input, headers)).asJsonObject.also { require(it.getAsJsonArray("messages") != null) }
+                    }.getOrNull() ?: return reply(400, errorJson("Invalid JSON body"))
+                    val stream = payload.get("stream")?.asBoolean == true
+                    val result = engine.execute(payload, "proxy")
+                    return if (stream && result.status == 200) reply(200, asSse(result.body), "text/event-stream") else reply(result.status, result.body)
+                }
+                reply(404, errorJson("Unknown path: $method $path"))
+            }
+        }
+    }
+
+    /** Upstream selalu non-stream; klien yang meminta stream menerima satu potongan SSE. */
+    private fun asSse(body: String): String {
+        val root = JsonParser.parseString(body).asJsonObject
+        root.addProperty("object", "chat.completion.chunk")
+        root.getAsJsonArray("choices").forEach { c ->
+            val o = c.asJsonObject
+            o.add("delta", o.remove("message"))
+        }
+        return "data: $root\n\ndata: [DONE]\n\n"
+    }
+}

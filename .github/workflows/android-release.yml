@@ -1,0 +1,106 @@
+name: Android Release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag harus berformat vMAJOR.MINOR.PATCH"; exit 1
+            fi
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="0.0.0-manual.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          # run_number selalu naik untuk workflow ini, jadi versionCode tidak berulang.
+          echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      # Sekaligus cache dependency dan validasi wrapper jar.
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+
+      - name: Prepare signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret signing belum diatur. APK memakai debug key, bukan untuk produksi."
+            echo "SIGNED=debugsigned" >> "$GITHUB_ENV"
+          fi
+
+      - name: Test and build
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew :core:test :app:assembleRelease --stacktrace
+
+      - name: Name and verify APK
+        run: |
+          SUFFIX=""; [ "$SIGNED" = "debugsigned" ] && SUFFIX="-debugsigned"
+          APK="MiruProxy-v${VERSION_NAME}${SUFFIX}.apk"
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "dist/$APK"
+          (cd dist && sha256sum "$APK" > "$APK.sha256")
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiruProxy-${{ env.VERSION_NAME }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          RANGE="${PREV:+$PREV..}$GITHUB_REF_NAME"
+          section() {
+            echo "## $1"
+            FOUND=$(git log --no-merges --pretty='%s' "$RANGE" | grep -E "^($2)(\(.*\))?:" || true)
+              if [ -n "$FOUND" ]; then echo "$FOUND" | sed 's/^/- /'; else echo "- Tidak ada"; fi
+            echo
+          }
+          {
+            echo "## Version"; echo "$VERSION_NAME (versionCode $VERSION_CODE)"; echo
+            echo "## Build Information"; echo "- Commit: $GITHUB_SHA"; echo "- Variant: release"; echo "- Signing: $SIGNED"; echo
+            section "New Features" "feat"
+            section "Improvements" "refactor|perf|docs|chore|ci"
+            section "Bug Fixes" "fix"
+            echo "## Known Issues"; cat docs/KNOWN_ISSUES.md
+          } > notes.md
+          EXTRA=""; [ "$SIGNED" = "debugsigned" ] && EXTRA="--prerelease"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "MiruProxy $GITHUB_REF_NAME" --notes-file notes.md --verify-tag $EXTRA
+          fi
