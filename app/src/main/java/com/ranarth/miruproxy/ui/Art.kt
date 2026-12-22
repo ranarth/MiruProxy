@@ -57,7 +57,7 @@ fun ReadingIllustration(modifier: Modifier = Modifier) {
             bookshelf(size.width - side, side)
         }
         Image(
-            painterResource(R.drawable.art_reading),
+            painterResource(R.drawable.mascot_reading),
             contentDescription = tr("Gadis tertidur di atas buku bersama kucing putih", "Girl asleep on a book with a white cat"),
             modifier = Modifier.fillMaxWidth(.84f),
             contentScale = ContentScale.FillWidth,

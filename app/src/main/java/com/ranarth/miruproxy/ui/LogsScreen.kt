@@ -319,7 +319,7 @@ fun LogsScreen(vm: MainViewModel) {
                         ) { Text(tr("⧉ Salin log", "⧉ Copy raw log")) }
                     }
                     Image(
-                        painterResource(R.drawable.art_reading),
+                        painterResource(R.drawable.mascot_reading),
                         contentDescription = null,
                         modifier = Modifier.width(118.dp).height(88.dp).clip(RoundedCornerShape(14.dp)),
                         contentScale = ContentScale.Crop,
