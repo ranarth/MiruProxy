@@ -147,7 +147,7 @@ fun HomeScreen(vm: MainViewModel) {
             MiruCard {
                 Box {
                     HeroBackdrop(Modifier.matchParentSize())
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 Modifier.width(42.dp).height(42.dp)
@@ -171,7 +171,7 @@ fun HomeScreen(vm: MainViewModel) {
                                 content = if (running) OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
                             )
                             Spacer(Modifier.weight(1f))
-                            HeroMascot(Modifier.width(148.dp).height(104.dp))
+                            HeroMascot(Modifier.width(132.dp).height(84.dp))
                         }
                     }
                 }

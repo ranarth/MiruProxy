@@ -22,16 +22,16 @@ private val Shelf = Color(0x599588AC)
 private val Spines = listOf(Color(0x66B9A5E8), Color(0x66D6C5F3), Color(0x66F5D8E8), Color(0x669A86C7), Color(0x66E9DDFF))
 
 /** Rak buku lembut di belakang ilustrasi, ukurannya mengikuti lebar layar. */
-private fun DrawScope.bookshelf(left: Float, width: Float, alpha: Float = 1f) {
-    val row = size.height / 3f
-    val unit = width / 9f
-    for (level in 0..2) {
+private fun DrawScope.bookshelf(left: Float, width: Float, alpha: Float = 1f, levels: Int = 3, columns: Float = 9f) {
+    val row = size.height / levels
+    val unit = width / columns
+    for (level in 0 until levels) {
         val floor = row * (level + 1) - 4f
         var x = left
         var i = level
         while (x < left + width - unit * .7f) {
             val h = row * (.5f + ((i * 7) % 5) * .08f)
-            val w = unit * (.55f + ((i * 3) % 4) * .12f)
+            val w = unit * (.42f + ((i * 3) % 4) * .09f)
             // Sesekali ada celah dan buku yang disusun mendatar.
             if (i % 7 == 5) {
                 for (k in 0..2) drawRoundRect(Spines[(i + k) % Spines.size].copy(alpha = Spines[(i + k) % Spines.size].alpha * alpha), Offset(x, floor - (k + 1) * row * .12f), Size(w * 1.8f, row * .1f), CornerRadius(3f))
@@ -230,8 +230,12 @@ fun SystemIcon(modifier: Modifier = Modifier, color: Color) {
 /** Latar rak buku memanjang selebar hero card, plus sparkle halus. */
 @Composable
 fun HeroBackdrop(modifier: Modifier = Modifier) {
+    val dark = androidx.compose.material3.MaterialTheme.colorScheme.background.let {
+        (0.299f * it.red + 0.587f * it.green + 0.114f * it.blue) < .5f
+    }
     Canvas(modifier) {
-        bookshelf(0f, size.width, alpha = .55f)
+        // Buku kecil-kecil dan sangat tipis; di dark mode hampir menyatu dengan latar.
+        bookshelf(0f, size.width, alpha = if (dark) .16f else .34f, levels = 2, columns = 18f)
         sparkle(Offset(size.width * .55f, size.height * .18f), size.minDimension * .07f, Color(0x66B9A5E8))
         sparkle(Offset(size.width * .93f, size.height * .3f), size.minDimension * .08f, Color(0x66F0A8C8))
         sparkle(Offset(size.width * .72f, size.height * .55f), size.minDimension * .05f, Color(0x669A86C7))
