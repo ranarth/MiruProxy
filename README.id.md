@@ -69,3 +69,7 @@ Android 8.0 (API 26) ke atas, orientasi portrait.
 Built by **Ranarth**
 
 </div>
+
+## Lisensi
+
+MiruProxy adalah perangkat lunak bebas yang dilisensikan di bawah [GNU General Public License v3.0](LICENSE).

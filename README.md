@@ -69,3 +69,7 @@ Android 8.0 (API 26) or newer, portrait orientation.
 Built by **Ranarth**
 
 </div>
+
+## License
+
+MiruProxy is free software licensed under the [GNU General Public License v3.0](LICENSE).
