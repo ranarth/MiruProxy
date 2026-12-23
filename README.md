@@ -62,6 +62,11 @@ Android 8.0 (API 26) or newer, portrait orientation.
 - Android backup is disabled; keys are never written to the logs.
 
 
+
+## License
+
+MiruProxy is free software licensed under the [GNU General Public License v3.0](LICENSE).
+
 ---
 
 <div align="center">
@@ -69,7 +74,3 @@ Android 8.0 (API 26) or newer, portrait orientation.
 Built by **Ranarth**
 
 </div>
-
-## License
-
-MiruProxy is free software licensed under the [GNU General Public License v3.0](LICENSE).

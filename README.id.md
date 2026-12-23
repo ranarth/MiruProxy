@@ -62,6 +62,11 @@ Android 8.0 (API 26) ke atas, orientasi portrait.
 - Backup Android dimatikan; key tidak ditulis ke log.
 
 
+
+## Lisensi
+
+MiruProxy adalah perangkat lunak bebas yang dilisensikan di bawah [GNU General Public License v3.0](LICENSE).
+
 ---
 
 <div align="center">
@@ -69,7 +74,3 @@ Android 8.0 (API 26) ke atas, orientasi portrait.
 Built by **Ranarth**
 
 </div>
-
-## Lisensi
-
-MiruProxy adalah perangkat lunak bebas yang dilisensikan di bawah [GNU General Public License v3.0](LICENSE).
